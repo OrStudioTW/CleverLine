@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CleverLine</string>
+    <string name="module_description">LINE 內嵌設定與精簡功能模組</string>
+</resources>

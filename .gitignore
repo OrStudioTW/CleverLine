@@ -1,0 +1,16 @@
+.gradle/
+.kotlin/
+**/build/
+local.properties
+work/
+dist/
+*.apk
+*.apks
+*.aab
+*.jks
+*.keystore
+.idea/
+*.iml
+*.class
+__pycache__/
+*.py[cod]

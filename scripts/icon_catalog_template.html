@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LINE 原生圖標目錄 - CleverLine Native Icon Catalog</title>
+  <style>
+    :root {
+      --bg-color: #0f172a;
+      --surface-color: #1e293b;
+      --surface-hover: #334155;
+      --border-color: #334155;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #06c755;
+      --primary-hover: #05b34c;
+      --primary-dim: rgba(6, 199, 85, 0.15);
+      --accent-blue: #38bdf8;
+      --accent-purple: #c084fc;
+      --accent-amber: #fbbf24;
+      --danger: #f43f5e;
+      --card-bg: #1e293b;
+      --preview-bg-checker: repeating-conic-gradient(#262626 0% 25%, #1a1a1a 0% 50%) 50% / 16px 16px;
+      --preview-bg-dark: #121212;
+      --preview-bg-light: #ffffff;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans TC", sans-serif; }
+    body { background: var(--bg-color); color: var(--text-main); min-height: 100vh; display: flex; flex-direction: column; overflow-y: scroll; }
+    header { background: #0b1120; border-bottom: 1px solid var(--border-color); padding: 18px 24px; position: sticky; top: 0; z-index: 40; backdrop-filter: blur(8px); }
+    .header-inner { max-width: 1440px; margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; }
+    .brand h1 { font-size: 20px; font-weight: 700; color: #ffffff; display: flex; align-items: center; gap: 8px; }
+    .brand h1 .line-badge { background: var(--primary); color: #000; font-size: 12px; font-weight: 800; padding: 2px 7px; border-radius: 4px; }
+    .brand p { font-size: 13px; color: var(--text-muted); margin-top: 4px; }
+    .stats-strip { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; }
+    .stat-pill { background: rgba(255,255,255,0.06); padding: 4px 10px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.08); display: flex; gap: 6px; align-items: center; }
+    .stat-pill strong { color: #ffffff; }
+    .controls-panel { background: #131d31; border-bottom: 1px solid var(--border-color); padding: 14px 24px; }
+    .controls-inner { max-width: 1440px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    .search-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    .search-box { flex: 1; min-width: 280px; position: relative; }
+    .search-box input { width: 100%; padding: 10px 14px 10px 38px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-color); color: #fff; font-size: 14px; outline: none; transition: border-color 0.2s; }
+    .search-box input:focus { border-color: var(--primary); }
+    .search-box .icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
+    .search-box .clear-btn { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 16px; padding: 2px 6px; border-radius: 4px; display: none; }
+    .search-box .clear-btn:hover { color: #fff; background: var(--surface-color); }
+    .bg-toggles { display: flex; border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden; background: var(--bg-color); }
+    .bg-btn { background: none; border: none; padding: 7px 12px; color: var(--text-muted); font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 5px; }
+    .bg-btn.active { background: var(--surface-color); color: #fff; font-weight: 600; }
+    .preset-pills { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+    .preset-btn { white-space: nowrap; padding: 5px 12px; border-radius: 6px; font-size: 12px; cursor: pointer; border: 1px solid var(--border-color); background: var(--card-bg); color: var(--text-muted); transition: all 0.15s; }
+    .preset-btn:hover { color: #fff; border-color: var(--text-muted); }
+    .preset-btn.active { background: var(--primary-dim); border-color: var(--primary); color: var(--primary); font-weight: 600; }
+    .preset-btn.btn-all-res { border-color: #64748b; color: #cbd5e1; }
+    .filter-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; font-size: 13px; color: var(--text-muted); }
+    .filter-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .filter-select { background: var(--bg-color); color: #fff; border: 1px solid var(--border-color); padding: 5px 10px; border-radius: 6px; font-size: 12px; outline: none; }
+    main { max-width: 1440px; margin: 0 auto; padding: 24px; flex: 1; width: 100%; }
+    .grid-container { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
+    .icon-card { background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s; position: relative; cursor: pointer; }
+    .icon-card:hover { border-color: var(--primary); transform: translateY(-2px); box-shadow: 0 6px 16px rgba(0,0,0,0.3); }
+    .preview-box { width: 100%; height: 96px; border-radius: 6px; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; margin-bottom: 10px; transition: background 0.2s; }
+    .preview-box.bg-checker { background: var(--preview-bg-checker); }
+    .preview-box.bg-dark { background: var(--preview-bg-dark); }
+    .preview-box.bg-light { background: var(--preview-bg-light); }
+    .preview-box img { max-width: 56px; max-height: 56px; object-fit: contain; image-rendering: crisp-edges; }
+    .non-standalone-badge { display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--text-muted); text-align: center; padding: 6px; font-size: 11px; }
+    .non-standalone-badge .tag-badge { background: rgba(255,255,255,0.1); padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 600; text-transform: uppercase; margin-bottom: 4px; }
+    .card-info { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+    .card-title { font-size: 13px; font-weight: 600; color: #fff; word-break: break-all; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.35; }
+    .meta-row { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--text-muted); margin-top: auto; padding-top: 6px; }
+    .ver-badge { padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 600; }
+    .ver-both { background: rgba(6, 199, 85, 0.2); color: #4ade80; border: 1px solid rgba(6, 199, 85, 0.3); }
+    .ver-17 { background: rgba(56, 189, 248, 0.2); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); }
+    .ver-7 { background: rgba(192, 132, 252, 0.2); color: #c084fc; border: 1px solid rgba(192, 132, 252, 0.3); }
+    .type-pill { font-size: 10px; color: var(--text-muted); text-transform: uppercase; font-weight: 500; }
+    .star-btn { position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.15); color: #fff; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; cursor: pointer; transition: all 0.15s; }
+    .star-btn:hover { background: rgba(0,0,0,0.7); transform: scale(1.1); }
+    .star-btn.active { background: #eab308; color: #000; border-color: #eab308; }
+    .pagination-bar { display: flex; justify-content: space-between; align-items: center; margin-top: 24px; padding: 16px 0; border-top: 1px solid var(--border-color); flex-wrap: wrap; gap: 12px; font-size: 13px; color: var(--text-muted); }
+    .page-controls { display: flex; gap: 6px; align-items: center; }
+    .page-btn { background: var(--card-bg); border: 1px solid var(--border-color); color: #fff; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+    .page-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .page-btn:not(:disabled):hover { border-color: var(--primary); }
+    .shortlist-bar { position: fixed; bottom: 20px; right: 24px; background: #0f172a; border: 1px solid var(--primary); box-shadow: 0 10px 30px rgba(0,0,0,0.6); padding: 12px 18px; border-radius: 12px; display: none; align-items: center; gap: 14px; z-index: 50; animation: slideUp 0.2s ease-out; }
+    @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    .shortlist-count { font-size: 13px; font-weight: 600; color: #fff; }
+    .shortlist-actions { display: flex; gap: 8px; }
+    .btn-primary { background: var(--primary); color: #000; font-weight: 700; border: none; padding: 7px 14px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-secondary { background: var(--surface-color); color: #fff; border: 1px solid var(--border-color); padding: 7px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+    .btn-secondary:hover { background: var(--surface-hover); }
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: none; align-items: center; justify-content: center; z-index: 100; backdrop-filter: blur(4px); padding: 20px; }
+    .modal-card { background: #1e293b; border: 1px solid var(--border-color); border-radius: 14px; width: 100%; max-width: 620px; overflow: hidden; box-shadow: 0 20px 40px rgba(0,0,0,0.5); display: flex; flex-direction: column; animation: zoomIn 0.15s ease-out; }
+    @keyframes zoomIn { from { transform: scale(0.95); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    .modal-header { padding: 16px 20px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; }
+    .modal-header h3 { font-size: 16px; color: #fff; word-break: break-all; }
+    .modal-close { background: none; border: none; color: var(--text-muted); font-size: 20px; cursor: pointer; padding: 4px; }
+    .modal-close:hover { color: #fff; }
+    .modal-body { padding: 20px; display: flex; flex-direction: column; gap: 16px; max-height: 75vh; overflow-y: auto; }
+    .modal-preview-box { width: 100%; height: 160px; border-radius: 8px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    .modal-preview-box img { max-width: 96px; max-height: 96px; object-fit: contain; }
+    .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; font-size: 13px; }
+    .detail-item { background: rgba(0,0,0,0.25); padding: 10px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.05); }
+    .detail-label { font-size: 11px; color: var(--text-muted); margin-bottom: 4px; text-transform: uppercase; font-weight: 600; }
+    .detail-val { color: #fff; font-family: monospace; font-size: 12px; word-break: break-all; }
+    .copy-banner { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+    .copy-btn { flex: 1; min-width: 140px; background: var(--surface-color); border: 1px solid var(--border-color); color: #fff; padding: 8px 12px; border-radius: 6px; font-size: 12px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; }
+    .copy-btn:hover { border-color: var(--primary); background: rgba(6, 199, 85, 0.1); }
+    .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #06c755; color: #000; font-weight: 700; padding: 8px 18px; border-radius: 20px; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,0.4); display: none; z-index: 120; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <h1>LINE 原生圖標目錄 <span class="line-badge">LINE NATIVE</span></h1>
+        <p>CleverLine 原生圖標與徽章選取清單 · 支援 LINE 26.17.0 與 26.7.0 全部 Drawable 資源</p>
+      </div>
+      <div class="stats-strip">
+        <div class="stat-pill">總資源數: <strong id="statTotal">__TOTAL__</strong></div>
+        <div class="stat-pill">雙版本: <strong id="statBoth" style="color: #4ade80;">__BOTH__</strong></div>
+        <div class="stat-pill">僅 26.17.0: <strong id="stat17" style="color: #38bdf8;">__ONLY17__</strong></div>
+        <div class="stat-pill">僅 26.7.0: <strong id="stat7" style="color: #c084fc;">__ONLY7__</strong></div>
+        <div class="stat-pill">可預覽: <strong style="color: #facc15;">__PREVIEWABLE__</strong> (向量 __VECTOR__ / 點陣 __RASTER__)</div>
+      </div>
+    </div>
+  </header>
+  <div class="controls-panel">
+    <div class="controls-inner">
+      <div class="search-row">
+        <div class="search-box">
+          <span class="icon">🔍</span>
+          <input type="text" id="searchInput" placeholder="搜尋圖標名稱 (如 unsend, read, e2ee, menu, badge) 或資源 ID (0x7f08...)" autocomplete="off">
+          <button class="clear-btn" id="clearSearch">✕</button>
+        </div>
+        <div class="bg-toggles">
+          <button class="bg-btn active" data-bg="checker">🏁 棋盤格</button>
+          <button class="bg-btn" data-bg="dark">🌙 深色底</button>
+          <button class="bg-btn" data-bg="light">☀️ 淺色底</button>
+        </div>
+      </div>
+      <div class="preset-pills">
+        <button class="preset-btn active" data-preset="curated">⭐ 精選常用徽章與選單</button>
+        <button class="preset-btn" data-preset="read">👁️ 已讀 / 未讀標記</button>
+        <button class="preset-btn" data-preset="unsend">↩️ 收回 / 撤回 / 刪除</button>
+        <button class="preset-btn" data-preset="lock">🔒 點對點加密 / 鎖定</button>
+        <button class="preset-btn" data-preset="menu">☰ 原生選單 / 更多選項</button>
+        <button class="preset-btn" data-preset="badge">🏷️ 徽章 / 標籤 / 圓點</button>
+        <button class="preset-btn" data-preset="chevron">矢 方向 / 箭頭 / 返回</button>
+        <button class="preset-btn btn-all-res" id="btnShowAllRes" data-preset="all">📁 全部資源 (__TOTAL__ 項 · 清除篩選)</button>
+      </div>
+      <div class="filter-row">
+        <div class="filter-group">
+          <span>版本:</span>
+          <select class="filter-select" id="verFilter">
+            <option value="both" selected>雙版本皆有 (__BOTH__)</option>
+            <option value="all">全部版本 (__TOTAL__)</option>
+            <option value="26.17.0">僅 26.17.0 (__ONLY17__)</option>
+            <option value="26.7.0">僅 26.7.0 (__ONLY7__)</option>
+          </select>
+          <span>類型:</span>
+          <select class="filter-select" id="typeFilter">
+            <option value="previewable" selected>可預覽項目 (__PREVIEWABLE__)</option>
+            <option value="all">全部類型</option>
+            <option value="vector">向量圖標 SVG (__VECTOR__)</option>
+            <option value="raster">點陣圖標 Raster (__RASTER__)</option>
+            <option value="non_standalone">非獨立可繪資源 (__NON_STANDALONE__)</option>
+            <option value="color">純色/參照 (__COLOR_REF__)</option>
+          </select>
+        </div>
+        <div id="resultsCount">顯示中: 0 項</div>
+      </div>
+    </div>
+  </div>
+  <main>
+    <div class="grid-container" id="iconGrid"></div>
+    <div class="pagination-bar">
+      <div id="pageInfo">第 1 頁，共 1 頁</div>
+      <div class="page-controls">
+        <button class="page-btn" id="prevPage">◀ 上一頁</button>
+        <button class="page-btn" id="nextPage">下一頁 ▶</button>
+      </div>
+    </div>
+  </main>
+  <div class="shortlist-bar" id="shortlistBar">
+    <div class="shortlist-count">已選取 <span id="shortlistNum">0</span> 個圖標</div>
+    <div class="shortlist-actions">
+      <button class="btn-primary" id="exportShortlistBtn">📋 複製候選名稱</button>
+      <button class="btn-secondary" id="clearShortlistBtn">清空</button>
+    </div>
+  </div>
+  <div class="modal-overlay" id="modalOverlay">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modalTitle">資源名稱</h3>
+        <button class="modal-close" id="modalClose">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-preview-box bg-checker" id="modalPreviewBox"></div>
+        <div class="detail-grid">
+          <div class="detail-item">
+            <div class="detail-label">LINE 26.17.0 資源 ID</div>
+            <div class="detail-val" id="modalId17">-</div>
+          </div>
+          <div class="detail-item">
+            <div class="detail-label">LINE 26.7.0 資源 ID</div>
+            <div class="detail-val" id="modalId7">-</div>
+          </div>
+          <div class="detail-item">
+            <div class="detail-label">版本支援</div>
+            <div class="detail-val" id="modalVersions">-</div>
+          </div>
+          <div class="detail-item">
+            <div class="detail-label">可繪類型 / 格式</div>
+            <div class="detail-val" id="modalType">-</div>
+          </div>
+          <div class="detail-item" style="grid-column: span 2;">
+            <div class="detail-label">APK 來源路徑</div>
+            <div class="detail-val" id="modalFile">-</div>
+          </div>
+          <div class="detail-item" id="modalReasonBox" style="grid-column: span 2; display: none;">
+            <div class="detail-label">非獨立原因說明</div>
+            <div class="detail-val" id="modalReason" style="color: #fbbf24;">-</div>
+          </div>
+        </div>
+        <div class="copy-banner">
+          <button class="copy-btn" id="modalCopyName">📋 複製名稱</button>
+          <button class="copy-btn" id="modalCopyIdentifier">💻 複製 getIdentifier 代碼</button>
+          <button class="copy-btn" id="modalCopySvg" style="display: none;">🎨 複製 SVG 代碼</button>
+          <button class="copy-btn" id="modalStarBtn">⭐ 加入候選</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toastMsg">已複製到剪貼簿</div>
+  <script id="catalogData" type="application/json">
+__CATALOG_JSON__
+  </script>
+  <script>
+    const RAW_CATALOG = JSON.parse(document.getElementById("catalogData").textContent);
+    let filteredList = [];
+    let currentPage = 1;
+    const PAGE_SIZE = 72;
+    let currentBg = "checker";
+    let currentPreset = "curated";
+    const shortlist = new Set();
+    const searchInput = document.getElementById("searchInput");
+    const clearSearch = document.getElementById("clearSearch");
+    const verFilter = document.getElementById("verFilter");
+    const typeFilter = document.getElementById("typeFilter");
+    const iconGrid = document.getElementById("iconGrid");
+    const resultsCount = document.getElementById("resultsCount");
+    const pageInfo = document.getElementById("pageInfo");
+    const prevPage = document.getElementById("prevPage");
+    const nextPage = document.getElementById("nextPage");
+    const shortlistBar = document.getElementById("shortlistBar");
+    const shortlistNum = document.getElementById("shortlistNum");
+    const modalOverlay = document.getElementById("modalOverlay");
+    let activeModalItem = null;
+    function showToast(msg) {
+      const toast = document.getElementById("toastMsg");
+      toast.textContent = msg;
+      toast.style.display = "block";
+      setTimeout(() => { toast.style.display = "none"; }, 2000);
+    }
+    function copyText(txt, label) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(() => {
+          showToast("已複製 " + (label || txt));
+        }).catch(() => {
+          fallbackCopy(txt, label);
+        });
+      } else {
+        fallbackCopy(txt, label);
+      }
+    }
+    function fallbackCopy(txt, label) {
+      const ta = document.createElement("textarea");
+      ta.value = txt;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+      showToast("已複製 " + (label || txt));
+    }
+    function applyFilters() {
+      const q = searchInput.value.trim().toLowerCase();
+      const ver = verFilter.value;
+      const type = typeFilter.value;
+      clearSearch.style.display = q ? "block" : "none";
+      filteredList = RAW_CATALOG.filter(item => {
+        if (q) {
+          const matchName = item.name.toLowerCase().includes(q);
+          const matchId17 = item.id17 && item.id17.toLowerCase().includes(q);
+          const matchId7 = item.id7 && item.id7.toLowerCase().includes(q);
+          if (!matchName && !matchId17 && !matchId7) return false;
+        }
+        if (ver !== "all" && item.versions !== ver) return false;
+        if (type === "previewable" && !item.preview) return false;
+        if (type === "vector" && item.type !== "vector") return false;
+        if (type === "raster" && item.type !== "raster") return false;
+        if (type === "non_standalone" && item.type !== "non_standalone") return false;
+        if (type === "color" && item.type !== "color") return false;
+        if (currentPreset === "curated" && item.curated.length === 0) return false;
+        if (currentPreset !== "all" && currentPreset !== "curated" && !item.curated.includes(currentPreset)) return false;
+        return true;
+      });
+      filteredList.sort((a, b) => {
+        const aDollar = a.name.startsWith("$");
+        const bDollar = b.name.startsWith("$");
+        if (aDollar !== bDollar) return aDollar ? 1 : -1;
+        const aPreview = !!a.preview;
+        const bPreview = !!b.preview;
+        if (aPreview !== bPreview) return aPreview ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      });
+      currentPage = 1;
+      renderGrid();
+    }
+    function renderGrid() {
+      resultsCount.textContent = "顯示中: " + filteredList.length + " 項";
+      const totalPages = Math.ceil(filteredList.length / PAGE_SIZE) || 1;
+      if (currentPage > totalPages) currentPage = totalPages;
+      pageInfo.textContent = "第 " + currentPage + " 頁，共 " + totalPages + " 頁 (" + filteredList.length + " 項)";
+      prevPage.disabled = currentPage <= 1;
+      nextPage.disabled = currentPage >= totalPages;
+      const start = (currentPage - 1) * PAGE_SIZE;
+      const pageItems = filteredList.slice(start, start + PAGE_SIZE);
+      iconGrid.innerHTML = "";
+      const frag = document.createDocumentFragment();
+      pageItems.forEach(item => {
+        const card = document.createElement("div");
+        card.className = "icon-card";
+        const isStarred = shortlist.has(item.name);
+        let previewHtml = "";
+        if (item.preview) {
+          previewHtml = '<img src="' + item.preview + '" alt="' + item.name + '" loading="lazy">';
+        } else {
+          previewHtml = '<div class="non-standalone-badge"><span class="tag-badge">' + (item.sub_type || "NON-STANDALONE") + '</span><span>非獨立展示</span></div>';
+        }
+        let verBadgeClass = "ver-both";
+        let verLabel = "雙版本";
+        if (item.versions === "26.17.0") {
+          verBadgeClass = "ver-17";
+          verLabel = "26.17.0";
+        } else if (item.versions === "26.7.0") {
+          verBadgeClass = "ver-7";
+          verLabel = "26.7.0";
+        }
+        card.innerHTML =
+          '<button class="star-btn ' + (isStarred ? "active" : "") + '" title="加入候選清單">⭐</button>' +
+          '<div class="preview-box bg-' + currentBg + '">' + previewHtml + '</div>' +
+          '<div class="card-info">'+
+            '<div class="card-title" title="' + item.name + '">' + item.name + '</div>' +
+            '<div class="meta-row">'+
+              '<span class="ver-badge ' + verBadgeClass + '">' + verLabel + '</span>' +
+              '<span class="type-pill">' + (item.sub_type || item.type) + '</span>' +
+            '</div>'+
+          '</div>';
+        card.querySelector(".star-btn").addEventListener("click", (e) => {
+          e.stopPropagation();
+          toggleShortlist(item.name);
+        });
+        card.addEventListener("click", () => {
+          openModal(item);
+        });
+        frag.appendChild(card);
+      });
+      iconGrid.appendChild(frag);
+    }
+    function toggleShortlist(name) {
+      if (shortlist.has(name)) {
+        shortlist.delete(name);
+        showToast("已自候選移除 " + name);
+      } else {
+        shortlist.add(name);
+        showToast("已加入候選 " + name);
+      }
+      updateShortlistUI();
+      renderGrid();
+    }
+    function updateShortlistUI() {
+      shortlistNum.textContent = shortlist.size;
+      shortlistBar.style.display = shortlist.size > 0 ? "flex" : "none";
+    }
+    function openModal(item) {
+      activeModalItem = item;
+      document.getElementById("modalTitle").textContent = item.name;
+      document.getElementById("modalId17").textContent = item.id17 || "無";
+      document.getElementById("modalId7").textContent = item.id7 || "無";
+      document.getElementById("modalVersions").textContent = item.versions === "both" ? "雙版本皆有 (26.7.0 & 26.17.0)" : item.versions;
+      document.getElementById("modalType").textContent = item.type + " (" + item.sub_type + ")";
+      document.getElementById("modalFile").textContent = item.file || "無實體檔案 (直接色彩/參照)";
+      const reasonBox = document.getElementById("modalReasonBox");
+      if (item.reason) {
+        reasonBox.style.display = "block";
+        document.getElementById("modalReason").textContent = item.reason;
+      } else {
+        reasonBox.style.display = "none";
+      }
+      const pBox = document.getElementById("modalPreviewBox");
+      pBox.className = "modal-preview-box bg-" + currentBg;
+      if (item.preview) {
+        pBox.innerHTML = '<img src="' + item.preview + '" alt="' + item.name + '">';
+      } else {
+        pBox.innerHTML = '<div class="non-standalone-badge" style="font-size: 14px;"><span class="tag-badge" style="font-size: 12px;">' + item.sub_type + '</span><span>' + item.reason + '</span></div>';
+      }
+      const copySvgBtn = document.getElementById("modalCopySvg");
+      if (item.type === "vector" && item.svg) {
+        copySvgBtn.style.display = "flex";
+      } else {
+        copySvgBtn.style.display = "none";
+      }
+      const starBtn = document.getElementById("modalStarBtn");
+      starBtn.textContent = shortlist.has(item.name) ? "⭐ 移除候選" : "⭐ 加入候選";
+      modalOverlay.style.display = "flex";
+    }
+    searchInput.addEventListener("input", applyFilters);
+    clearSearch.addEventListener("click", () => {
+      searchInput.value = "";
+      applyFilters();
+    });
+    verFilter.addEventListener("change", applyFilters);
+    typeFilter.addEventListener("change", applyFilters);
+    document.querySelectorAll(".bg-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".bg-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentBg = btn.getAttribute("data-bg");
+        document.querySelectorAll(".preview-box, .modal-preview-box").forEach(box => {
+          box.className = box.className.replace(/bg-\w+/, "bg-" + currentBg);
+        });
+      });
+    });
+    document.querySelectorAll(".preset-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".preset-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentPreset = btn.getAttribute("data-preset");
+        if (currentPreset === "all") {
+          verFilter.value = "all";
+          typeFilter.value = "all";
+          searchInput.value = "";
+        }
+        applyFilters();
+      });
+    });
+    prevPage.addEventListener("click", () => {
+      if (currentPage > 1) {
+        currentPage--;
+        renderGrid();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    });
+    nextPage.addEventListener("click", () => {
+      currentPage++;
+      renderGrid();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+    document.getElementById("modalClose").addEventListener("click", () => { modalOverlay.style.display = "none"; });
+    modalOverlay.addEventListener("click", (e) => { if (e.target === modalOverlay) modalOverlay.style.display = "none"; });
+    document.getElementById("modalCopyName").addEventListener("click", () => { if (activeModalItem) copyText(activeModalItem.name, "資源名稱"); });
+    document.getElementById("modalCopyIdentifier").addEventListener("click", () => {
+      if (activeModalItem) {
+        const code = `context.resources.getIdentifier("${activeModalItem.name}", "drawable", "jp.naver.line.android")`;
+        copyText(code, "getIdentifier 代碼");
+      }
+    });
+    document.getElementById("modalCopySvg").addEventListener("click", () => { if (activeModalItem && activeModalItem.svg) copyText(activeModalItem.svg, "SVG 代碼"); });
+    document.getElementById("modalStarBtn").addEventListener("click", () => {
+      if (activeModalItem) {
+        toggleShortlist(activeModalItem.name);
+        document.getElementById("modalStarBtn").textContent = shortlist.has(activeModalItem.name) ? "⭐ 移除候選" : "⭐ 加入候選";
+      }
+    });
+    document.getElementById("clearShortlistBtn").addEventListener("click", () => {
+      shortlist.clear();
+      updateShortlistUI();
+      renderGrid();
+      showToast("已清空候選清單");
+    });
+    document.getElementById("exportShortlistBtn").addEventListener("click", () => {
+      if (shortlist.size === 0) return;
+      const names = Array.from(shortlist);
+      copyText(names.join("\n"), `${names.length} 個候選圖標名稱`);
+    });
+    applyFilters();
+  </script>
+</body>
+</html>
