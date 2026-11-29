@@ -10,230 +10,57 @@ import android.os.Looper
 import java.lang.reflect.Constructor
 import java.lang.reflect.Field
 import java.lang.reflect.Method
-import java.lang.reflect.Modifier
 import java.util.concurrent.atomic.AtomicLong
 
 object ComposePrivacyBadges {
     private val READ: String = "cleverline.avoid_read"
     private val RECALL: String = "cleverline.prevent_unsend"
-    private var active: Controller? = null
+    @Volatile private var active: Controller? = null
     private var warned: Boolean = false
 
-    fun install(host: Context?, verifiedVersion: String?, settings: ChatPrivacySettings?) {
+    fun install(host: Context?, verifiedVersion: String?, settings: ChatPrivacySettings?, contract: HostContract? = null) {
+        if (host == null || active != null) return
+        if (contract == null) {
+            SemanticRuntime.onReady("compose", "compose-badges") { install(host, verifiedVersion, settings, it) }
+            return
+        }
         try {
             Hooks.transaction {
-                val version = HostBuild.knownVersion(verifiedVersion) ?: return
-                val latest = version == "26.17.0"
-                if (!latest && version != "26.7.0") return
-                val loader = host!!.getClassLoader()
-                val pkg = if (latest) "p71." else "sv0."
-                val renderer = loader!!.loadClass(pkg + (if (latest) "j1" else "k1"))
-                val common = loader.loadClass(pkg + "i")
-                val badge = loader.loadClass(pkg + "d")
-                val composer = loader.loadClass(if (latest) "j3.q" else "z2.k")
-                val modifier = loader.loadClass(if (latest) "b4.m" else "androidx.compose.ui.e")
-                val function = loader.loadClass(if (latest) "ev8.a" else "lj8.a")
-                val chat = field(common, "a", String::class.java)
-                field(common, "i", Int::class.javaObjectType)
-                val tag = field(badge, "g", String::class.java)
-                val construct =
-                    badge!!.getConstructor(
-                        List::class.java,
-                        loader.loadClass("kotlin.Pair"),
-                        Int::class.javaObjectType,
-                        Set::class.java,
-                        Long::class.javaPrimitiveType,
-                        Set::class.java,
-                        String::class.java,
-                        Int::class.javaPrimitiveType,
-                    )
-                val pair =
-                    loader
-                        .loadClass("kotlin.Pair")!!
-                        .getConstructor(Any::class.java, Any::class.java)
-                val trailing =
-                    method(
-                        renderer!!.getDeclaredMethod(
-                            "b",
-                            common,
-                            modifier,
-                            Set::class.java,
-                            function,
-                            composer,
-                            Int::class.javaPrimitiveType,
-                            Int::class.javaPrimitiveType,
-                        ),
-                        Void.TYPE,
-                    )
-                val icons =
-                    method(
-                        if (latest)
-                            renderer.getDeclaredMethod(
-                                "a",
-                                Int::class.javaPrimitiveType,
-                                modifier,
-                                composer,
-                                String::class.java,
-                                List::class.java,
-                            )
-                        else
-                            renderer.getDeclaredMethod(
-                                "a",
-                                Int::class.javaPrimitiveType,
-                                modifier,
-                                String::class.java,
-                                List::class.java,
-                                composer,
-                            ),
-                        Void.TYPE,
-                    )
+                val version = verifiedVersion
+                val latest = contract.flag("modern")
+                val chat = contract.field("chatId")
+                val tag = contract.field("badgeTag")
+                val badge = contract.type("badge")
+                val pairType = badge.declaredConstructors.single { it.parameterTypes.size == 8 }.parameterTypes[1]
+                val construct = badge.getConstructor(List::class.java, pairType, Int::class.javaObjectType,
+                    Set::class.java, Long::class.javaPrimitiveType, Set::class.java, String::class.java, Int::class.javaPrimitiveType)
+                val pair = pairType.getConstructor(Any::class.java, Any::class.java)
+                val trailing = contract.method("trailing")
+                val icons = contract.method("icons")
                 val listIndex = if (latest) 4 else 3
                 val composerIndex = if (latest) 2 else 4
-                val badgeRender =
-                    method(
-                        renderer.getDeclaredMethod(
-                            "c",
-                            badge,
-                            modifier,
-                            composer,
-                            Int::class.javaPrimitiveType,
-                        ),
-                        Void.TYPE,
-                    )
-                val iconRow =
-                    method(
-                        if (latest)
-                            renderer.getDeclaredMethod(
-                                "d",
-                                List::class.java,
-                                modifier,
-                                composer,
-                                Int::class.javaPrimitiveType,
-                            )
-                        else
-                            renderer.getDeclaredMethod(
-                                "d",
-                                Int::class.javaPrimitiveType,
-                                modifier,
-                                List::class.java,
-                                composer,
-                            ),
-                        Void.TYPE,
-                    )
-                val arrangement = loader.loadClass(if (latest) "c2.i" else "a2.b")
-                val start = arrangement!!.getField("a").get(null)
-                val spaced =
-                    loader
-                        .loadClass(if (latest) "c2.i\$j" else "a2.b\$j")!!
-                        .getConstructor(
-                            Float::class.javaPrimitiveType,
-                            Boolean::class.javaPrimitiveType,
-                            loader.loadClass(if (latest) "c2.i\$k" else "lj8.p"),
-                        )
-                        .newInstance(4.0f, true, null)
-                val rowPolicy =
-                    method(
-                        loader
-                            .loadClass(if (latest) "c2.v3" else "a2.t1")!!
-                            .getDeclaredMethod(
-                                "a",
-                                loader.loadClass(if (latest) "c2.i\$e" else "a2.b\$e"),
-                                loader.loadClass(if (latest) "b4.b\$c" else "m3.d\$c"),
-                                composer,
-                                Int::class.javaPrimitiveType,
-                            ),
-                        loader.loadClass(if (latest) "c2.x3" else "a2.u1"),
-                    )
-                val image =
-                    method(
-                        loader
-                            .loadClass(if (latest) "u1.t1" else "s1.c1")!!
-                            .getDeclaredMethod(
-                                "a",
-                                loader.loadClass(if (latest) "m4.a" else "x3.b"),
-                                String::class.java,
-                                modifier,
-                                loader.loadClass(if (latest) "b4.b" else "m3.d"),
-                                loader.loadClass(if (latest) "z4.n" else "i4.m"),
-                                Float::class.javaPrimitiveType,
-                                loader.loadClass(if (latest) "i4.d0" else "t3.d0"),
-                                composer,
-                                Int::class.javaPrimitiveType,
-                                Int::class.javaPrimitiveType,
-                            ),
-                        Void.TYPE,
-                    )
-                var whiteTint: Any? = null
-                if (latest) {
-                    whiteTint =
-                        loader
-                            .loadClass("i4.t")!!
-                            .getConstructor(
-                                Int::class.javaPrimitiveType,
-                                Long::class.javaPrimitiveType,
-                            )
-                            .newInstance(5, (Color.WHITE.toLong() and 0xffffffffL) shl 32)
+                val badgeRender = contract.method("badgeRender")
+                val iconRow = contract.method("iconRow")
+                val start = contract.field("startArrangement").get(null)
+                val spaced = contract.type("spacing").getConstructor(Float::class.javaPrimitiveType,
+                    Boolean::class.javaPrimitiveType, contract.type("spacingFunction")).newInstance(4.0f, true, null)
+                val rowPolicy = contract.method("rowPolicy")
+                val image = contract.method("image")
+                val whiteTint: Any? = if (contract.flag("tintModern")) {
+                    contract.type("tint").getConstructor(Int::class.javaPrimitiveType, Long::class.javaPrimitiveType)
+                        .newInstance(5, (Color.WHITE.toLong() and 0xffffffffL) shl 32)
                 } else if (Build.VERSION.SDK_INT >= 29) {
-                    whiteTint =
-                        loader
-                            .loadClass("t3.r")!!
-                            .getConstructor(
-                                Long::class.javaPrimitiveType,
-                                Int::class.javaPrimitiveType,
-                                BlendModeColorFilter::class.java,
-                            )
-                            .newInstance(
-                                (Color.WHITE.toLong() and 0xffffffffL) shl 32,
-                                5,
-                                BlendModeColorFilter(Color.WHITE, BlendMode.SRC_IN),
-                            )
-                }
-                val flowType = loader.loadClass(if (latest) "ly8.b3" else "pm8.f3")
-                val makeFlow =
-                    method(
-                        loader
-                            .loadClass(if (latest) "ly8.d3" else "pm8.h3")!!
-                            .getDeclaredMethod("a", Any::class.java),
-                        loader.loadClass(if (latest) "ly8.c3" else "pm8.g3"),
-                    )
-                val collect =
-                    method(
-                        loader
-                            .loadClass(if (latest) "ap4.c" else "z2.o3")!!
-                            .getDeclaredMethod(
-                                if (latest) "c" else "b",
-                                flowType,
-                                composer,
-                                Int::class.javaPrimitiveType,
-                            ),
-                        loader.loadClass(if (latest) "j3.l2" else "z2.p1"),
-                    )
-                val value = collect!!.getReturnType().getMethod("getValue")
-                val paletteKey = loader.loadClass(if (latest) "ra2.r" else "au1.v")!!.getField("a")
-                if (
-                    (!Modifier.isStatic(paletteKey.getModifiers()) ||
-                        (paletteKey.getType() !=
-                            loader.loadClass(if (latest) "j3.c5" else "z2.z3")))
-                )
-                    throw IllegalStateException("Compose palette mismatch")
-                val themeKey = paletteKey.get(null)
-                val readPalette =
-                    instanceMethod(
-                        loader
-                            .loadClass(if (latest) "j3.b1" else "z2.l")!!
-                            .getDeclaredMethod(
-                                if (latest) "K" else "i",
-                                loader.loadClass(if (latest) "j3.j3" else "z2.h2"),
-                            ),
-                        Any::class.java,
-                    )
-                val paletteColor =
-                    instanceMethod(
-                        loader
-                            .loadClass(if (latest) "p92.a" else "ys1.a")!!
-                            .getDeclaredMethod("a", Int::class.javaPrimitiveType),
-                        Long::class.javaPrimitiveType,
-                    )
+                    contract.type("tint").getConstructor(Long::class.javaPrimitiveType, Int::class.javaPrimitiveType,
+                        BlendModeColorFilter::class.java).newInstance((Color.WHITE.toLong() and 0xffffffffL) shl 32,
+                            5, BlendModeColorFilter(Color.WHITE, BlendMode.SRC_IN))
+                } else null
+                val flowType = contract.type("flow")
+                val makeFlow = contract.method("makeFlow")
+                val collect = contract.method("collect")
+                val value = contract.method("value")
+                val themeKey = contract.field("paletteKey").get(null)
+                val readPalette = contract.method("readPalette")
+                val paletteColor = contract.method("paletteColor")
                 val flow = makeFlow!!.invoke(null, 0L)
                 if (!flowType!!.isInstance(flow))
                     throw IllegalStateException("Compose flow mismatch")
@@ -482,37 +309,6 @@ object ComposePrivacyBadges {
                 ModuleEntry.log("Compose chat badges: native status models appended")
             }
         }
-    }
-
-    private fun method(method: Method?, result: Class<*>?): Method? {
-        if (
-            (!Modifier.isPublic(method!!.getModifiers()) ||
-                !Modifier.isStatic(method.getModifiers()) ||
-                method.getReturnType() != result)
-        )
-            throw IllegalStateException("Compose method mismatch")
-        method.setAccessible(true)
-        return method
-    }
-
-    private fun instanceMethod(method: Method?, result: Class<*>?): Method? {
-        if (
-            (!Modifier.isPublic(method!!.getModifiers()) ||
-                Modifier.isStatic(method.getModifiers()) ||
-                method.getReturnType() != result)
-        )
-            throw IllegalStateException("Compose palette method mismatch")
-        method.setAccessible(true)
-        return method
-    }
-
-    @Throws(Exception::class)
-    private fun field(owner: Class<*>?, name: String?, type: Class<*>?): Field? {
-        val field = owner!!.getDeclaredField(name)
-        if (field.getType() != type || Modifier.isStatic(field.getModifiers()))
-            throw IllegalStateException("Compose field mismatch")
-        field.setAccessible(true)
-        return field
     }
 
     private fun resource(host: Context?, type: String?, name: String?): Int {

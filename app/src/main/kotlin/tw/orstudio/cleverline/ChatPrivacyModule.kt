@@ -25,6 +25,14 @@ object ChatPrivacyModule {
                         try {
                             val context = param.args[0] as Context?
                             val version = LineIdentity.verify(context)
+                            try {
+                                PremiumMessageHooks.install(requireNotNull(context), version)
+                            } catch (error: Throwable) {
+                                ModuleEntry.log(
+                                    "Premium message prototype unavailable: " +
+                                        error.javaClass.getSimpleName()
+                                )
+                            }
                             val settings = ChatPrivacySettings(context)
                             val recalls = RecallStore(context)
                             ReadReceiptBlocker.install(context, version, settings)
@@ -34,6 +42,7 @@ object ChatPrivacyModule {
                             ComposePrivacyBadges.install(context, version, settings)
                             ChatListPrivacyBadges.install(context, version, settings)
                             ChatListPrivacyMenu.install(context, version)
+                            SemanticRuntime.start(requireNotNull(context), version)
                         } catch (error: Throwable) {
                             ModuleEntry.log(
                                 "Chat privacy unavailable: " + error.javaClass.getSimpleName()

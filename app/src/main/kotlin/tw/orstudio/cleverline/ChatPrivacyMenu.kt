@@ -1,6 +1,8 @@
 package tw.orstudio.cleverline
 
 import android.app.Activity
+import android.os.Handler
+import android.os.Looper
 import android.os.Bundle
 import android.view.View
 import android.widget.TextView
@@ -19,6 +21,7 @@ object ChatPrivacyMenu {
     private val FRAGMENT: String = "com.linecorp.chathistory.menu.ChatHistoryMenuFragment"
     private val contracts: MutableMap<String?, Contract?> = HashMap<String?, Contract?>()
     private var warningLogged: Boolean = false
+    private var currentFragment: WeakReference<Any>? = null
 
     fun install(loader: ClassLoader?) {
         try {
@@ -36,15 +39,29 @@ object ChatPrivacyMenu {
                                 fragment.getMethod("getActivity").invoke(param.thisObject)
                                     as Activity?
                             if (activity == null || activity.isFinishing()) return
-                            val version =
-                                HostBuild.knownVersion(LineIdentity.verify(activity)) ?: return
-                            if (version != "26.17.0" && version != "26.7.0") return
-                            var contract = contracts.get(version)
-                            if (contract == null) {
-                                contract = Contract(loader, fragment, version == "26.17.0")
-                                contracts.put(version, contract)
+                            val identity = LineIdentity.verify(activity)
+                            currentFragment = WeakReference(requireNotNull(param.thisObject))
+                            val resolved = SemanticRuntime.peek("menu")
+                            if (resolved != null) {
+                                var contract = contracts[identity]
+                                if (contract == null) {
+                                    contract = Contract(resolved, fragment)
+                                    contracts[identity] = contract
+                                }
+                                contract.attach(param.thisObject, activity)
+                            } else {
+                                SemanticRuntime.onReady("menu", "menu-fragment") { binding ->
+                                    Handler(Looper.getMainLooper()).post {
+                                        try {
+                                            val contract = contracts[identity] ?: Contract(binding, fragment).also { contracts[identity] = it }
+                                            val target = currentFragment?.get() ?: return@post
+                                            if (fragment.getMethod("getView").invoke(target) == null) return@post
+                                            val owner = fragment.getMethod("getActivity").invoke(target) as? Activity ?: return@post
+                                            if (!owner.isFinishing && !owner.isDestroyed) contract.attach(target, owner)
+                                        } catch (error: Throwable) { warn(error) }
+                                    }
+                                }
                             }
-                            contract.attach(param.thisObject, activity)
                         } catch (error: Throwable) {
                             warn(error)
                         }
@@ -56,6 +73,7 @@ object ChatPrivacyMenu {
                 object : HookCallback() {
                     override fun beforeHookedMethod(param: HookCall) {
                         if (FRAGMENT != param.thisObject!!.javaClass.name) return
+                        if (currentFragment?.get() === param.thisObject) currentFragment = null
                         try {
                             val activity =
                                 fragment.getMethod("getActivity").invoke(param.thisObject)
@@ -74,7 +92,7 @@ object ChatPrivacyMenu {
 
     private class Contract
     @Throws(Exception::class)
-    constructor(loader: ClassLoader?, fragment: Class<*>?, latest: Boolean) {
+    constructor(binding: HostContract, fragment: Class<*>?) {
         val fragmentAdapter: Field?
         val fragmentData: Field?
         val chatId: Field?
@@ -90,53 +108,21 @@ object ChatPrivacyMenu {
             Collections.newSetFromMap<Any?>(WeakHashMap<Any?, Boolean?>())
 
         init {
-            val adapter = loader!!.loadClass(if (latest) "w50.s" else "xy.q")
-            val adapterBase = loader.loadClass(if (latest) "ak8.f" else "i88.f")
-            val data = loader.loadClass(if (latest) "w50.c3" else "xy.v2")
-            val item = loader.loadClass(if (latest) "a60.z" else "bz.z")
-            val itemBase = loader.loadClass(if (latest) "a60.a" else "bz.a")
-            val itemInterface = loader.loadClass(if (latest) "ak8.f\$c" else "i88.f\$c")
-            val holder = loader.loadClass(if (latest) "g60.o0" else "hz.n0")
-            callbackType = loader.loadClass(if (latest) "ev8.l" else "lj8.l")
-            if (
-                (!adapterBase!!.isAssignableFrom(adapter) ||
-                    !itemBase!!.isAssignableFrom(item) ||
-                    !itemInterface!!.isAssignableFrom(item) ||
-                    !callbackType!!.isInterface())
-            ) {
-                throw IllegalStateException("Native menu hierarchy mismatch")
-            }
-            fragmentAdapter = field(fragment, "c", adapter)
-            fragmentData = field(fragment, "e", data)
-            chatId = field(data, "a", String::class.java)
-            items = field(adapterBase, "c", ArrayList::class.java)
-            titleResource = field(itemBase, "c", Int::class.javaPrimitiveType)
-            itemConstructor =
-                item!!.getDeclaredConstructor(
-                    Int::class.javaPrimitiveType,
-                    Int::class.javaPrimitiveType,
-                    Int::class.javaPrimitiveType,
-                    Boolean::class.javaPrimitiveType,
-                    Boolean::class.javaPrimitiveType,
-                    callbackType,
-                )
-            val invoke = callbackType.getMethod("invoke", Any::class.java)
-            if (invoke.getReturnType() != Any::class.java)
-                throw IllegalStateException("Callback mismatch")
-            val unitType = loader.loadClass(if (latest) "nu8.i0" else "kotlin.Unit")
-            val unitField = unitType!!.getDeclaredField(if (latest) "a" else "INSTANCE")
-            if (unitField.getType() != unitType || !Modifier.isStatic(unitField.getModifiers())) {
-                throw IllegalStateException("Native Unit mismatch")
-            }
-            unit = unitField.get(null)
-            notifyInserted = adapter!!.getMethod("notifyItemInserted", Int::class.javaPrimitiveType)
+            fragmentAdapter = binding.field("fragmentAdapter")
+            fragmentData = binding.field("fragmentData")
+            chatId = binding.field("chatId")
+            items = binding.field("items")
+            titleResource = binding.field("titleResource")
+            callbackType = binding.type("callback")
+            itemConstructor = binding.type("item").getDeclaredConstructor(
+                Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType,
+                Boolean::class.javaPrimitiveType, Boolean::class.javaPrimitiveType, callbackType)
+            unit = binding.field("unit").get(null)
+            notifyInserted = binding.method("notifyInserted")
             getActivity = fragment!!.getMethod("getActivity")
             getView = fragment.getMethod("getView")
-            val bind = holder!!.getDeclaredMethod(if (latest) "I0" else "G0", itemInterface)
-            val title = field(holder, "u", TextView::class.java)
-            if (bind.getReturnType() != Void.TYPE || Modifier.isStatic(bind.getModifiers())) {
-                throw IllegalStateException("Native row bind mismatch")
-            }
+            val bind = binding.method("bind")
+            val title = binding.field("titleView")
             // Register only after every required native field/constructor/method has passed.
             Hooks.hookMethod(
                 bind,

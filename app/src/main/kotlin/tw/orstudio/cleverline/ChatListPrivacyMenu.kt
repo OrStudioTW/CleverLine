@@ -7,7 +7,6 @@ import android.os.Looper
 import java.lang.ref.WeakReference
 import java.lang.reflect.Field
 import java.lang.reflect.Method
-import java.lang.reflect.Modifier
 import java.lang.reflect.Proxy
 import java.util.ArrayList
 import java.util.Collections
@@ -15,14 +14,19 @@ import java.util.IdentityHashMap
 
 object ChatListPrivacyMenu {
     private var warned: Boolean = false
+    @Volatile private var installed = false
 
-    fun install(host: Context?, verifiedVersion: String?) {
+    fun install(host: Context?, verifiedVersion: String?, binding: HostContract? = null) {
+        if (host == null || installed) return
+        if (binding == null) {
+            SemanticRuntime.onReady("popup", "popup-menu") { install(host, verifiedVersion, it) }
+            return
+        }
         try {
             Hooks.transaction {
-                val version = HostBuild.knownVersion(verifiedVersion) ?: return
-                val latest = version == "26.17.0"
-                if (!latest && version != "26.7.0") return
-                val contract = Contract(host!!.getClassLoader(), latest)
+                val version = verifiedVersion
+                val contract = Contract(binding)
+                val latest = contract.latest
                 val current = ThreadLocal<Frame?>()
                 Hooks.hookMethod(
                     contract.actions,
@@ -159,6 +163,7 @@ object ChatListPrivacyMenu {
                     },
                 )
                 contract.ready = true
+                installed = true
                 ModuleEntry.log("Chat list privacy popup hooks installed for " + version)
             }
         } catch (error: Throwable) {
@@ -168,7 +173,9 @@ object ChatListPrivacyMenu {
 
     private class Contract
     @Throws(Exception::class)
-    constructor(loader: ClassLoader?, val latest: Boolean) {
+    constructor(binding: HostContract) {
+        val latest = binding.flag("modern")
+        val textModern = binding.flag("textModern")
         val chatModel: Class<*>?
         val function0: Class<*>?
         val function2: Class<*>?
@@ -187,179 +194,26 @@ object ChatListPrivacyMenu {
         var observed: Boolean = false
 
         init {
-            val composer = loader!!.loadClass(if (latest) "j3.q" else "z2.k")
-            val modifier = loader.loadClass(if (latest) "b4.m" else "androidx.compose.ui.e")
-            function0 = loader.loadClass(if (latest) "ev8.a" else "lj8.a")
-            function2 = loader.loadClass(if (latest) "ev8.p" else "lj8.p")
-            val function1 = loader.loadClass(if (latest) "ev8.l" else "lj8.l")
-            if (!function0!!.isInterface() || !function2!!.isInterface())
-                throw IllegalStateException("Popup callback mismatch")
-            val model = loader.loadClass(if (latest) "ej1.b" else "qv0.c3")
-            chatModel = if (latest) model else loader.loadClass(model!!.getName() + "\$a")
-            chatId = chatModel!!.getDeclaredField("a")
-            if (
-                chatId!!.getType() != String::class.java || Modifier.isStatic(chatId.getModifiers())
-            ) {
-                throw IllegalStateException("Popup chat model mismatch")
-            }
-            chatId.setAccessible(true)
-            chatType = chatModel.getField("b")
-            if (chatType!!.getType() != loader.loadClass(if (latest) "ej1.a" else "qv0.o2"))
-                throw IllegalStateException("Popup chat type mismatch")
-            if (latest) {
-                actions =
-                    nativeStatic(
-                        loader
-                            .loadClass("n71.f")!!
-                            .getDeclaredMethod(
-                                "a",
-                                model,
-                                function1,
-                                composer,
-                                Int::class.javaPrimitiveType,
-                            )
-                    )
-                actionList = loader.loadClass("n71.f")!!.getDeclaredMethod("b", model)
-                if (
-                    actionList!!.getReturnType() != ArrayList::class.java ||
-                        !Modifier.isStatic(actionList.getModifiers())
-                ) {
-                    throw IllegalStateException("Popup action list mismatch")
-                }
-                selectionDismiss = loader.loadClass("o71.g")!!.getField("a")
-                if (
-                    selectionDismiss!!.getType() != function0 ||
-                        Modifier.isStatic(selectionDismiss.getModifiers())
-                ) {
-                    throw IllegalStateException("Popup dismiss callback mismatch")
-                }
-            } else {
-                actions =
-                    nativeStatic(
-                        loader
-                            .loadClass("rv0.l")!!
-                            .getDeclaredMethod(
-                                "b",
-                                function0,
-                                function1,
-                                function1,
-                                model,
-                                composer,
-                                Int::class.javaPrimitiveType,
-                            )
-                    )
-                actionList = null
-                selectionDismiss = null
-            }
-            button =
-                nativeStatic(
-                    loader
-                        .loadClass(if (latest) "pa2.r" else "yt1.t")!!
-                        .getDeclaredMethod(
-                            "a",
-                            function0,
-                            modifier,
-                            function2,
-                            function2,
-                            composer,
-                            Int::class.javaPrimitiveType,
-                            Int::class.javaPrimitiveType,
-                        )
-                )
-            text =
-                if (latest)
-                    nativeStatic(
-                        loader
-                            .loadClass("d3.dh")!!
-                            .getDeclaredMethod(
-                                "c",
-                                String::class.java,
-                                modifier,
-                                Long::class.javaPrimitiveType,
-                                loader.loadClass("l2.x3"),
-                                Long::class.javaPrimitiveType,
-                                loader.loadClass("q5.i0"),
-                                loader.loadClass("q5.o"),
-                                Long::class.javaPrimitiveType,
-                                loader.loadClass("x5.i"),
-                                loader.loadClass("x5.h"),
-                                Long::class.javaPrimitiveType,
-                                Int::class.javaPrimitiveType,
-                                Boolean::class.javaPrimitiveType,
-                                Int::class.javaPrimitiveType,
-                                Int::class.javaPrimitiveType,
-                                function1,
-                                loader.loadClass("m5.v3"),
-                                composer,
-                                Int::class.javaPrimitiveType,
-                                Int::class.javaPrimitiveType,
-                                Int::class.javaPrimitiveType,
-                            )
-                    )
-                else
-                    nativeStatic(
-                        loader
-                            .loadClass("u2.se")!!
-                            .getDeclaredMethod(
-                                "b",
-                                String::class.java,
-                                modifier,
-                                Long::class.javaPrimitiveType,
-                                Long::class.javaPrimitiveType,
-                                loader.loadClass("z4.j0"),
-                                loader.loadClass("z4.p"),
-                                Long::class.javaPrimitiveType,
-                                loader.loadClass("g5.i"),
-                                loader.loadClass("g5.h"),
-                                Long::class.javaPrimitiveType,
-                                Int::class.javaPrimitiveType,
-                                Boolean::class.javaPrimitiveType,
-                                Int::class.javaPrimitiveType,
-                                Int::class.javaPrimitiveType,
-                                function1,
-                                loader.loadClass("v4.c1"),
-                                composer,
-                                Int::class.javaPrimitiveType,
-                                Int::class.javaPrimitiveType,
-                                Int::class.javaPrimitiveType,
-                            )
-                    )
-            dismiss = function0.getMethod("invoke")
-            readLocal =
-                loader
-                    .loadClass(if (latest) "j3.b1" else "z2.l")!!
-                    .getDeclaredMethod(
-                        if (latest) "K" else "i",
-                        loader.loadClass(if (latest) "j3.j3" else "z2.h2"),
-                    )
-            if (
-                readLocal!!.getReturnType() != Any::class.java ||
-                    Modifier.isStatic(readLocal.getModifiers())
-            ) {
-                throw IllegalStateException("Popup composition context mismatch")
-            }
-            val key =
-                loader
-                    .loadClass("androidx.compose.ui.platform.AndroidCompositionLocals_androidKt")!!
-                    .getField("b")
-            if (
-                key.getType() != loader.loadClass(if (latest) "j3.c5" else "z2.z3") ||
-                    !Modifier.isStatic(key.getModifiers())
-            ) {
-                throw IllegalStateException("Popup local context key mismatch")
-            }
-            contextKey = key.get(null)
-            unit =
-                loader
-                    .loadClass(if (latest) "nu8.i0" else "kotlin.Unit")!!
-                    .getField(if (latest) "a" else "INSTANCE")
-                    .get(null)
+            chatModel = binding.type("chatModel")
+            function0 = binding.type("function0")
+            function2 = binding.type("function2")
+            chatId = binding.field("chatId")
+            chatType = binding.field("chatType")
+            selectionDismiss = if (latest) binding.field("selectionDismiss") else null
+            actions = binding.method("actions")
+            button = binding.method("button")
+            text = binding.method("text")
+            dismiss = binding.method("dismiss")
+            readLocal = binding.method("readLocal")
+            actionList = if (latest) binding.method("actionList") else null
+            contextKey = binding.field("contextKey").get(null)
+            unit = binding.field("unit").get(null)
         }
 
         @Throws(Exception::class)
         fun label(composer: Any?) {
             // Same native Text call and defaults as LINE's ordinary popup action labels.
-            if (latest)
+            if (textModern)
                 text!!.invoke(
                     null,
                     "CleverLine",
@@ -450,16 +304,6 @@ object ChatListPrivacyMenu {
             context = (context as ContextWrapper).baseContext
         }
         return null
-    }
-
-    private fun nativeStatic(method: Method?): Method? {
-        if (
-            (method!!.getReturnType() != Void.TYPE ||
-                !Modifier.isPublic(method.getModifiers()) ||
-                !Modifier.isStatic(method.getModifiers()))
-        )
-            throw IllegalStateException("Popup method mismatch")
-        return method
     }
 
     private fun warn(error: Throwable?) {

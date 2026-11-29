@@ -12,6 +12,23 @@ class HostBuildTest {
     @get:Rule val temporary = TemporaryFolder()
     private val oldSource = "37bac0be410d339da8e839b8bd90d3ec3be9b060e613575b8f7c8a060044a0d8"
     private val newSource = "2d8dffdbe5c739b82f98fcc917f6e974a4dea83b584aaef12e23a4599a1a82ac"
+    private val patchSource = "8e23f4f93464bb2de86c1eadad77155c06507db2e1f683b0b842f0e342e25d07"
+
+    @Test
+    fun patchBuildKeepsItsIdentityAndUsesVerified17Adapter() {
+        assertEquals("26.17.0", HostBuild.knownVersion("26.17.1/261710173"))
+        assertEquals("26.17.1/261710173", HostBuild.matchSource("26.17.1/${Long.MAX_VALUE}", patchSource))
+        assertNull(HostBuild.knownVersion("26.17.1/261710174"))
+        assertNull(HostBuild.knownVersion("26.17.2/261720173"))
+    }
+
+    @Test
+    fun patchSourceCannotBeUsedForAnotherVersionOrBaseline() {
+        assertEquals("26.17.0/1", HostBuild.matchSource("26.17.0/1", patchSource))
+        assertEquals("26.17.1/1", HostBuild.matchSource("26.17.1/1", newSource))
+        assertEquals("26.17.2/1", HostBuild.matchSource("26.17.2/1", patchSource))
+        assertEquals("26.17.1/0", HostBuild.matchSource("26.17.1/0", patchSource))
+    }
 
     @Test
     fun spoofedMaxVersionCodeRecoversBothVerifiedSourceProfiles() {

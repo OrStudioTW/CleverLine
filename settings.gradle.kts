@@ -16,4 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "CleverLine"
 
-include(":app", ":verification")
+include(":app", ":verification", ":resolver")

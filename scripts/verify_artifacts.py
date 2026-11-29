@@ -66,9 +66,13 @@ def main():
         for cls in ("ModuleEntry", "LineIdentity", "LabsSettings", "CleverLineSettings", "ConstraintAnchor",
                     "HomeFeature", "HomeRules", "HomeCleaner", "LypCleaner", "ChatPrivacySettings",
                     "ChatPrivacyModule", "ReadReceiptBlocker", "UnsendBlocker", "ChatPrivacyControls", "UnsendPolicy",
-                    "RecallStore", "RecallMarker", "ChatPrivacyMenu", "ReplyReadState", "ReplyReadTickets",
-                    "ReplyReadHooks", "ChatListPrivacyBadges", "ComposeBadgeList", "ComposePrivacyBadges", "ComposeBadgeFactory", "ChatListPrivacyMenu", "Hooks", "HookCall", "HostBuild", "ReadTransportResolver"):
+                    "RecallStore", "RecallMarker", "ChatPrivacyMenu", "PremiumMessageSettings", "PremiumMessageHooks", "ReplyReadState", "ReplyReadTickets",
+                    "ReplyReadHooks", "ChatListPrivacyBadges", "ComposeBadgeList", "ComposePrivacyBadges", "ComposeBadgeFactory", "ChatListPrivacyMenu", "Hooks", "HookCall", "HostBuild", "ReadTransportResolver", "HostContract", "SemanticRuntime", "DexKitCandidates"):
             check("Ltw/orstudio/cleverline/" + cls + ";" in classes, "Compiled class " + cls)
+        check("Ltw/orstudio/cleverline/HostSymbols;" not in classes,
+              "Historical obfuscated-name table excluded from module")
+        for cls in ("SemanticRules", "NativeRules", "ComposeRules", "DexGraph", "RegisterFlow", "StringRoles", "BindingCodec", "ResolutionBus", "LambdaCapture"):
+            check("Ltw/orstudio/cleverline/resolver/" + cls + ";" in classes, "Compiled resolver " + cls)
         check(not any(name.startswith("Lde/robv/android/xposed/") for name in classes), "Xposed API not bundled")
         check(not any(name.startswith("Landroidx/") for name in classes), "Host AndroidX not bundled")
         check(not any(name.startswith("Lio/github/libxposed/api/") for name in classes), "Modern API not bundled")
@@ -81,7 +85,9 @@ def main():
     sample_badging = aapt("dump", "badging", args.sample)
     check("package: name='jp.naver.line.android'" in sample_badging, "Sample package")
     known_samples = {
+        "26.18.2": (261820153, "5432c8ad902609b4ce4773d834206da63f5c441610346bec0249235116b2e4c5"),
         "26.17.0": (261700167, "f088d7dde3b7d1768b2cbfddcc404d156ca85d84eddbe3c6d11ba246672b3c9c"),
+        "26.17.1": (261710173, "3b5768588d3c67365e47412989d0c6b39edb16657adf65fb80a180f58fc8e503"),
         "26.7.0": (260700162, "460760e7023c2caf944bd80425fc2f2654aabb6260e548fc2146e76b2c9acf13"),
     }
     version_match = re.search(r"versionName='([^']+)'", sample_badging)

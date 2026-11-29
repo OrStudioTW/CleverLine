@@ -22,38 +22,23 @@ object RecallMarker {
         verifiedVersion: String?,
         store: RecallStore?,
         settings: ChatPrivacySettings?,
+        contract: HostContract? = null,
     ) {
+        if (active != null || host == null) return
+        if (contract == null) {
+            SemanticRuntime.onReady("marker", "marker") { install(host, verifiedVersion, store, settings, it) }
+            return
+        }
         try {
             Hooks.transaction {
-                val version = HostBuild.knownVersion(verifiedVersion) ?: return
-                val latest = "26.17.0" == version
-                if (!latest && "26.7.0" != version) return
-                val loader = host!!.getClassLoader()
-                val holder = loader!!.loadClass(if (latest) "jr1.j" else "de1.j")
-                val data = loader.loadClass(if (latest) "ve1.h" else "t21.h")
-                val common = loader.loadClass(if (latest) "ve1.c" else "t21.c")
-                val footer = loader.loadClass(if (latest) "cs1.f" else "ve1.b")
-                val clock = loader.loadClass(if (latest) "cs1.g" else "ve1.c")
-                val bind =
-                    holder!!.getDeclaredMethod(
-                        if (latest) "K0" else "J0",
-                        loader.loadClass(if (latest) "ne1.e" else "l21.c"),
-                        loader.loadClass(if (latest) "gh1.b" else "d51.b"),
-                        data,
-                        Int::class.javaPrimitiveType,
-                        loader.loadClass(if (latest) "xi6.n" else "lp5.m"),
-                        loader.loadClass(if (latest) "w52.b" else "jp1.b"),
-                        Boolean::class.javaPrimitiveType,
-                    )
-                requireMethod(bind, Void.TYPE)
-                val getFooter = holder.getDeclaredMethod("M0")
-                requireMethod(getFooter, footer)
-                val getCommon = data!!.getDeclaredMethod("b")
-                requireMethod(getCommon, common)
-                val getClock = checkedField(footer, if (latest) "z" else "s", clock)
-                val getText = checkedField(clock, "a", TextView::class.java)
-                val getChat = checkedField(common, "a", String::class.java)
-                val getServer = checkedField(common, "c", Long::class.javaPrimitiveType)
+                val version = verifiedVersion
+                val bind = contract.method("bind")
+                val getFooter = contract.method("footer")
+                val getCommon = contract.method("common")
+                val getClock = contract.field("clock")
+                val getText = contract.field("text")
+                val getChat = contract.field("chatId")
+                val getServer = contract.field("serverId")
                 val timestampId =
                     host
                         .getResources()!!

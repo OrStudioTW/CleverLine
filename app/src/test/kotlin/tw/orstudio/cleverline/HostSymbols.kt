@@ -1,0 +1,133 @@
+package tw.orstudio.cleverline
+
+/** Historical verification fixture for the 0.5.3 pinned contracts.
+ * Test sources only: never packaged or consulted by the semantic runtime.
+ * Kept so the original independently written four-host assertions remain reproducible.
+ */
+object HostSymbols {
+    private val line18 = mapOf(
+        "wd8.d\$a" to "rd8.d\$a",
+        "ks8.t1" to "hs8.a2",
+        "uu8.c" to "ru8.d",
+        "mm8.v1" to "im8.u1",
+        "pm8.b" to "lm8.b",
+        "pm8.k" to "lm8.k",
+        "dc5.u" to "ld5.p",
+        "ug3.k" to "ci3.k",
+        "n41.c" to "f51.c",
+        "k30.d" to "j30.d",
+
+        "a52.b" to "h62.b",
+        "a52.b\$a" to "h62.b\$a",
+        "a60.a" to "y50.a",
+        "a60.z" to "y50.x",
+        "ak8.f" to "wj8.f",
+        "ap4.c" to "di3.w",
+        "bj2.s" to "ik2.s",
+        "bz.a" to "ez.a",
+        "c2.v3" to "c2.u3",
+        "c2.x3" to "c2.w3",
+        "c5.h1" to "c5.k1",
+        "c52.j" to "j62.i",
+        "ca0.d0" to "aa0.e0",
+        "com.linecorp.line.compose.theme.i" to "com.linecorp.line.compose.theme.l",
+        "cs1.f" to "zs1.b",
+        "cs1.g" to "zs1.c",
+        "d51.b" to "v51.b",
+        "dp1.a" to "aq1.a",
+        "eh2.a1" to "li2.z0",
+        "ej1.a" to "zj1.b",
+        "ej1.b" to "zj1.c",
+        "ev8.a" to "bv8.a",
+        "ev8.l" to "bv8.l",
+        "ev8.p" to "bv8.p",
+        "g60.o0" to "e60.o0",
+        "gh1.b" to "bi1.b",
+        "i4.d0" to "i4.f0",
+        "i4.m" to "i4.n",
+        "i4.t" to "i4.v",
+        "i88.f" to "d88.f",
+        "j3.b1" to "j3.c1",
+        "j3.c5" to "j3.f5",
+        "j3.j3" to "j3.i3",
+        "j3.l2" to "j3.m2",
+        "j3.q" to "j3.r",
+        "jp1.b" to "gq1.b",
+        "jq8.i" to "fq8.i",
+        "jr1.j" to "gs1.k",
+        "ks8.a" to "hs8.a",
+        "ks8.a\$a\$c" to "hs8.a\$a\$c",
+        "ks8.d1" to "hs8.g1",
+        "ks8.e1" to "hs8.h1",
+        "ks8.t0" to "hs8.v0",
+        "l2.x3" to "l2.v3",
+        "lj8.a" to "hj8.a",
+        "ls8.f4" to "is8.k4",
+        "ls8.y3" to "is8.d4",
+        "ls8.z0" to "is8.a1",
+        "lu8.de" to "iu8.de",
+        "lu8.ee" to "iu8.ee",
+        "lu8.pd" to "iu8.pd",
+        "ly8.b3" to "iy8.c3",
+        "ly8.c3" to "iy8.d3",
+        "ly8.d3" to "iy8.e3",
+        "m4.a" to "m4.b",
+        "m5.v3" to "m5.u3",
+        "m71.t3" to "i81.v3",
+        "mm8.e0" to "im8.c0",
+        "n71.d" to "j81.d",
+        "n71.f" to "j81.f",
+        "ne1.e" to "if1.e",
+        "nu8.i0" to "ku8.i0",
+        "o71.g" to "k81.g",
+        "p71.d" to "l81.d",
+        "p71.i" to "l81.h",
+        "p71.j1" to "l81.k1",
+        "p92.a" to "wa2.a",
+        "pa2.r" to "wb2.u",
+        "pi3.e" to "xj3.e",
+        "q5.i0" to "q5.g0",
+        "q52.a" to "x62.a",
+        "ra2.r" to "yb2.s",
+        "ri2.g" to "yj2.h",
+        "s1.c1" to "s1.d1",
+        "s32.b" to "z42.a",
+        "s32.w" to "z42.x",
+        "u1.t1" to "u1.n1",
+        "u32.i" to "b52.i",
+        "u32.j" to "b52.j",
+        "u32.n" to "b52.n",
+        "ue8.h" to "pe8.h",
+        "ve1.b" to "qf1.b",
+        "ve1.c" to "qf1.c",
+        "ve1.h" to "qf1.h",
+        "w50.c3" to "u50.u2",
+        "w50.s" to "u50.s",
+        "w52.b" to "d72.b",
+        "x3.b" to "x3.c",
+        "x5.h" to "x5.i",
+        "x5.i" to "x5.j",
+        "xi6.n" to "hk6.n",
+        "ys1.a" to "vt1.a",
+        "ys8.m0" to "vs8.l0",
+        "z2.k" to "z2.j",
+        "z2.l" to "z2.k",
+        "z2.o3" to "z2.r3",
+        "z2.p1" to "z2.q1",
+        "z2.z3" to "z2.c4",
+    )
+
+    internal fun className(identity: String?, name: String): String {
+        if (identity != "26.18.2/261820153") return name
+        line18[name]?.let { return it }
+        // Nested contracts retain their suffix when the enclosing class is renamed.
+        val owner = name.substringBefore('$')
+        return line18[owner]?.let { it + name.removePrefix(owner) } ?: name
+    }
+
+    class Lookup internal constructor(private val host: ClassLoader, private val identity: String?) {
+        fun loadClass(name: String?): Class<*> = host.loadClass(className(identity, requireNotNull(name)))
+    }
+
+    fun loader(parent: ClassLoader?, identity: String?): Lookup = Lookup(requireNotNull(parent), identity)
+}

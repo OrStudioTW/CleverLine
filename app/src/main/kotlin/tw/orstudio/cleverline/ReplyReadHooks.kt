@@ -3,7 +3,6 @@ package tw.orstudio.cleverline
 import android.content.Context
 import java.lang.reflect.Field
 import java.lang.reflect.Method
-import java.lang.reflect.Modifier
 import java.util.Collections
 import java.util.WeakHashMap
 import java.util.concurrent.ExecutorService
@@ -25,76 +24,39 @@ object ReplyReadHooks {
             java.lang.Long.toString(value.ticket.boundary) == lastMessageId)
     }
 
-    fun install(host: Context?, verifiedVersion: String?, settings: ChatPrivacySettings?) {
+    fun install(host: Context?, verifiedVersion: String?, settings: ChatPrivacySettings?, contract: HostContract? = null) {
+        if (host == null || verifiedVersion == null || settings == null || isAvailable) return
+        if (contract == null) {
+            SemanticRuntime.onReady("reply", "reply") { resolved ->
+                if (ReadReceiptBlocker.isAvailable) install(host, verifiedVersion, settings, resolved)
+                else SemanticRuntime.onReady("read", "reply-after-read") {
+                    install(host, verifiedVersion, settings, resolved)
+                }
+            }
+            return
+        }
         if (!ReadReceiptBlocker.isAvailable) return
         try {
             Hooks.transaction {
-                val version = HostBuild.knownVersion(verifiedVersion) ?: return
-                val latest = version == "26.17.0"
-                if (!latest && version != "26.7.0") return
-                val loader = host!!.getClassLoader()
-                val client =
-                    loader!!.loadClass(
-                        "jp.naver.line.android.thrift.client.impl.LegacyTalkServiceClientImpl"
-                    )
-                val manager = loader.loadClass(if (latest) "pi3.e" else "cu2.e")
-                val message = loader.loadClass(if (latest) "lu8.pd" else "si8.ld")
-                val callback = loader.loadClass(if (latest) "ls8.f4" else "vg8.r4")
-                val read =
-                    checked(
-                        manager!!.getDeclaredMethod(
-                            "d",
-                            Long::class.javaPrimitiveType,
-                            String::class.java,
-                            Boolean::class.javaPrimitiveType,
-                        ),
-                        Void.TYPE,
-                        false,
-                    )
-                val send =
-                    checked(
-                        client!!.getDeclaredMethod(
-                            if (latest) "Q" else "L",
-                            Int::class.javaPrimitiveType,
-                            message,
-                            Map::class.java,
-                            callback,
-                        ),
-                        Void.TYPE,
-                        false,
-                    )
-                val success =
-                    checked(callback!!.getDeclaredMethod("b", Any::class.java), Void.TYPE, false)
-                val failure =
-                    checked(
-                        callback.getDeclaredMethod("a", Throwable::class.java),
-                        Void.TYPE,
-                        false,
-                    )
+                val version = verifiedVersion
+                val manager = contract.type("manager")
+                val message = contract.type("message")
+                val read = contract.method("read")
+                val send = contract.method("send")
+                val success = contract.method("success")
+                val failure = contract.method("failure")
                 val receipt = requireNotNull(ReadReceiptBlocker.transport)
-                val sequence =
-                    checked(
-                        loader
-                            .loadClass(if (latest) "ys8.m0" else "gh8.v0")!!
-                            .getDeclaredMethod("a", Context::class.java),
-                        Int::class.javaPrimitiveType,
-                        true,
-                    )
-                val destination = field(message, "b", String::class.java)
-                val messageId = field(message, "d", String::class.java)
-                val sender = loader.loadClass(if (latest) "ls8.y3" else "vg8.k4")
-                val localMessage = loader.loadClass(if (latest) "jq8.i" else "ue8.h")
-                val senderOwner = field(callback, "a", sender)
-                val senderMessage = field(sender, "j", localMessage)
-                val bridge = if (latest) loader.loadClass("ks8.e1") else manager
-                val senderManager = field(sender, "l", bridge)
-                val provider = if (latest) loader.loadClass("ev8.a") else null
-                val managerProvider = if (latest) field(bridge, "d", provider) else null
-                val provideManager =
-                    if (latest) checked(provider!!.getMethod("invoke"), Any::class.java, false)
-                    else null
-                val localIdField = field(localMessage, "a", Long::class.javaObjectType)
-                val localChatField = field(localMessage, "b", String::class.java)
+                val sequence = contract.method("sequence")
+                val destination = contract.field("destination")
+                val messageId = contract.field("messageId")
+                val senderOwner = contract.field("senderOwner")
+                val senderMessage = contract.field("senderMessage")
+                val senderManager = contract.field("senderManager")
+                val providerMode = contract.flag("provider")
+                val managerProvider = if (providerMode) contract.field("managerProvider") else null
+                val provideManager = if (providerMode) contract.method("provideManager") else null
+                val localIdField = contract.field("localId")
+                val localChatField = contract.field("localChat")
                 val runtime = Runtime(host, settings, read, receipt, sequence)
                 Hooks.hookMethod(
                     read,
@@ -163,7 +125,7 @@ object ReplyReadHooks {
                                     )
                                 if (ticket != null && handler != null) {
                                     var managerValue = senderManager!!.get(senderValue)
-                                    if (latest)
+                                    if (providerMode)
                                         managerValue =
                                             provideManager!!.invoke(
                                                 managerProvider!!.get(managerValue)
@@ -302,28 +264,6 @@ object ReplyReadHooks {
     )
 
     private data class Scope(val ticket: ReplyReadState.Ticket, val remote: Boolean)
-
-    @Throws(Exception::class)
-    private fun field(owner: Class<*>?, name: String?, type: Class<*>?): Field? {
-        val field = owner!!.getDeclaredField(name)
-        if (field.getType() != type || Modifier.isStatic(field.getModifiers())) {
-            throw IllegalStateException("Reply field mismatch")
-        }
-        field.setAccessible(true)
-        return field
-    }
-
-    private fun checked(method: Method?, result: Class<*>?, isStatic: Boolean): Method? {
-        if (
-            (method!!.getReturnType() != result ||
-                !Modifier.isPublic(method.getModifiers()) ||
-                Modifier.isStatic(method.getModifiers()) != isStatic)
-        ) {
-            throw IllegalStateException("Reply method mismatch")
-        }
-        method.setAccessible(true)
-        return method
-    }
 
     private fun warn(error: Throwable?) {
         if (warningLogged) return

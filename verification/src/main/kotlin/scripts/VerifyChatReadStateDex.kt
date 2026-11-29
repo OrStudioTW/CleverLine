@@ -31,7 +31,7 @@ object VerifyChatReadStateDex {
             HexFormat.of()!!.formatHex(
                 MessageDigest.getInstance("SHA-256")!!.digest(Files.readAllBytes(apk!!.toPath()))
             )
-        val latest = sha == "f088d7dde3b7d1768b2cbfddcc404d156ca85d84eddbe3c6d11ba246672b3c9c"
+        val latest = sha in setOf("f088d7dde3b7d1768b2cbfddcc404d156ca85d84eddbe3c6d11ba246672b3c9c", "3b5768588d3c67365e47412989d0c6b39edb16657adf65fb80a180f58fc8e503")
         check(
             latest || sha == "460760e7023c2caf944bd80425fc2f2654aabb6260e548fc2146e76b2c9acf13",
             "Pinned original SHA256",

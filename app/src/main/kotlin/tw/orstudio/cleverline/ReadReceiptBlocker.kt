@@ -2,7 +2,6 @@ package tw.orstudio.cleverline
 
 import android.content.Context
 import java.lang.reflect.Method
-import java.util.concurrent.Executors
 
 /** Intercept the transport boundary while preserving LINE's local read state. */
 object ReadReceiptBlocker {
@@ -22,33 +21,17 @@ object ReadReceiptBlocker {
 
     fun install(host: Context?, verifiedVersion: String?, settings: ChatPrivacySettings?) {
         if (host == null || verifiedVersion == null || settings == null) return
-        try {
-            val known = ReadTransportResolver.known(host, verifiedVersion)
-            if (known != null) {
-                attach(known, verifiedVersion, settings)
-                return
+        // Preserve the already verified synchronous path on pinned hosts. Unknown builds
+        // and cache misses still need the shared semantic session before protection is ready.
+        runCatching { ReadTransportResolver.known(host, verifiedVersion) }.getOrNull()?.let {
+            if (!isAvailable) attach(it, verifiedVersion, settings)
+        }
+        SemanticRuntime.onReady("read", "read-transport") { contract ->
+            try {
+                if (!isAvailable) attach(contract.method("transport"), verifiedVersion, settings)
+            } catch (error: Throwable) {
+                ModuleEntry.log("Read transport unavailable: ${error.javaClass.simpleName}")
             }
-            // Unknown builds remain unavailable until the semantic query succeeds.
-            ModuleEntry.log("Read transport pending: scanning unknown build")
-            val worker =
-                Executors.newSingleThreadExecutor { task ->
-                    Thread(task, "CleverLine-resolver").apply { isDaemon = true }
-                }
-            worker.execute {
-                try {
-                    attach(
-                        ReadTransportResolver.discover(host, verifiedVersion),
-                        verifiedVersion,
-                        settings,
-                    )
-                } catch (error: Throwable) {
-                    ModuleEntry.log("Read transport unavailable: ${error.javaClass.simpleName}")
-                } finally {
-                    worker.shutdown()
-                }
-            }
-        } catch (error: Throwable) {
-            ModuleEntry.log("Read transport unavailable: ${error.javaClass.simpleName}")
         }
     }
 

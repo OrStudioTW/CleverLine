@@ -13,67 +13,34 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.lang.ref.WeakReference
-import java.lang.reflect.Field
 import java.lang.reflect.Method
-import java.lang.reflect.Modifier
 import java.util.ArrayList
 import java.util.HashSet
 import java.util.WeakHashMap
 
 object ChatListPrivacyBadges {
-    private var active: Controller? = null
+    @Volatile private var active: Controller? = null
     private var warningLogged: Boolean = false
 
-    fun install(host: Context?, verifiedVersion: String?, settings: ChatPrivacySettings?) {
+    fun install(host: Context?, verifiedVersion: String?, settings: ChatPrivacySettings?, contract: HostContract? = null) {
+        if (active != null || host == null) return
+        if (contract == null) {
+            SemanticRuntime.onReady("xml", "xml-badges") { install(host, verifiedVersion, settings, it) }
+            return
+        }
         try {
             Hooks.transaction {
-                val version = HostBuild.knownVersion(verifiedVersion) ?: return
-                val latest = version == "26.17.0"
-                if (!latest && version != "26.7.0") return
-                val loader = host!!.getClassLoader()
-                val item = loader!!.loadClass(if (latest) "u32.j" else "in1.j")
-                val data = loader.loadClass(if (latest) "u32.i" else "in1.i")
-                val holder = loader.loadClass(if (latest) "a52.b" else "no1.b")
-                val baseHolder = loader.loadClass("androidx.recyclerview.widget.RecyclerView\$e0")
-                val adapter = loader.loadClass(if (latest) "s32.b" else "gn1.b")
-                val listAdapter = loader.loadClass("androidx.recyclerview.widget.x")
-                val selection = loader.loadClass(if (latest) "u32.n" else "in1.n")
-                val fullBind =
-                    checkedMethod(
-                        adapter!!.getDeclaredMethod(
-                            "onBindViewHolder",
-                            baseHolder,
-                            Int::class.javaPrimitiveType,
-                        ),
-                        Void.TYPE,
-                    )
-                val payloadBind =
-                    checkedMethod(
-                        adapter.getDeclaredMethod(
-                            "onBindViewHolder",
-                            baseHolder,
-                            Int::class.javaPrimitiveType,
-                            List::class.java,
-                        ),
-                        Void.TYPE,
-                    )
-                val getItem =
-                    checkedMethod(
-                        listAdapter!!.getDeclaredMethod("m", Int::class.javaPrimitiveType),
-                        Any::class.java,
-                    )
-                val selectedItem = checkedField(selection, "a", item)
-                if (
-                    !listAdapter.isAssignableFrom(adapter) || !baseHolder!!.isAssignableFrom(holder)
-                ) {
-                    throw IllegalStateException("Chat list binding mismatch")
-                }
-                val common = item!!.getDeclaredMethod("f")
-                if (common.getReturnType() != data || Modifier.isStatic(common.getModifiers())) {
-                    throw IllegalStateException("Chat list model mismatch")
-                }
-                val chat = checkedField(data, "a", String::class.java)
-                val root = checkedField(baseHolder, "a", View::class.java)
+                val version = verifiedVersion
+                val item = contract.type("item")
+                val holder = contract.type("holder")
+                val selection = contract.type("selection")
+                val fullBind = contract.method("fullBind")
+                val payloadBind = contract.method("payloadBind")
+                val getItem = contract.method("getItem")
+                val selectedItem = contract.field("selectedItem")
+                val common = contract.method("common")
+                val chat = contract.field("chatId")
+                val root = contract.field("root")
                 for (name in
                     arrayOf<String?>("unread_message_count", "unread_alert_container")) resource(
                     host,
@@ -307,26 +274,6 @@ object ChatListPrivacyBadges {
         view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES)
         view.setClickable(false)
         return view
-    }
-
-    private fun checkedMethod(method: Method?, result: Class<*>?): Method? {
-        if (
-            (!Modifier.isPublic(method!!.getModifiers()) ||
-                Modifier.isStatic(method.getModifiers()) ||
-                method.getReturnType() != result)
-        )
-            throw IllegalStateException("List method mismatch")
-        method.setAccessible(true)
-        return method
-    }
-
-    @Throws(Exception::class)
-    private fun checkedField(owner: Class<*>?, name: String?, type: Class<*>?): Field? {
-        val field = owner!!.getDeclaredField(name)
-        if (field.getType() != type || Modifier.isStatic(field.getModifiers()))
-            throw IllegalStateException("List field mismatch")
-        field.setAccessible(true)
-        return field
     }
 
     private fun resource(context: Context?, type: String?, name: String?): Int {

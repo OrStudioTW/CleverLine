@@ -14,10 +14,10 @@ def main():
     args = parser.parse_args()
     resource_dump = subprocess.run([str(args.aapt2), "dump", "resources", str(args.sample)],
                                    capture_output=True, check=True, encoding="utf-8").stdout
-    rules = Path("app/src/main/java/tw/orstudio/cleverline/HomeRules.java").read_text(encoding="utf-8")
+    rules = Path("app/src/main/kotlin/tw/orstudio/cleverline/HomeRules.kt").read_text(encoding="utf-8")
     results = []
     for method, resource_type in (("forId", "id"), ("forLayout", "layout")):
-        body = rules.split("static HomeFeature " + method, 1)[1].split("\n    }", 1)[0]
+        body = rules.split("fun " + method + "(", 1)[1].split("\n    }", 1)[0]
         for name in re.findall(r'"([a-z0-9_]+)"', body):
             match = re.search(r"resource (0x[0-9a-f]+) " + resource_type + "/" + re.escape(name) + r"\b", resource_dump)
             if not match:

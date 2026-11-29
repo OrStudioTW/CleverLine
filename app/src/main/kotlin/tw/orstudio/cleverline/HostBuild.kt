@@ -6,12 +6,20 @@ import java.util.zip.ZipFile
 
 /** Structural adapters require a known build or a matching signed APK source profile. */
 object HostBuild {
-    private val known = mapOf("26.17.0/261700167" to "26.17.0", "26.7.0/260700162" to "26.7.0")
+    // Values select structural adapters; keys retain the actual verified host identity.
+    private val known = mapOf(
+        "26.17.0/261700167" to "26.17.0",
+        "26.17.1/261710173" to "26.17.0",
+        "26.18.2/261820153" to "26.17.0",
+        "26.7.0/260700162" to "26.7.0",
+    )
     private val sourceProfiles =
         mapOf(
+            "69c5e28c253e8e73786c4b054f14c64265cdb95f679b371bf43b554735d43515" to "26.18.2/261820153",
             "2d8dffdbe5c739b82f98fcc917f6e974a4dea83b584aaef12e23a4599a1a82ac" to
                 "26.17.0/261700167",
             "37bac0be410d339da8e839b8bd90d3ec3be9b060e613575b8f7c8a060044a0d8" to "26.7.0/260700162",
+            "8e23f4f93464bb2de86c1eadad77155c06507db2e1f683b0b842f0e342e25d07" to "26.17.1/261710173",
         )
     private val dexName = Regex("classes(?:[0-9]+)?\\.dex")
 
@@ -25,7 +33,7 @@ object HostBuild {
     // compatibility; they are not a substitute for APK signature verification.
     fun resolve(reported: String, base: File, splits: List<String>): String {
         if (knownVersion(reported) != null) return reported
-        if (known.values.none { reported.startsWith("$it/") }) return reported
+        if (known.keys.none { reported.startsWith("${it.substringBefore('/')}/") }) return reported
         val splitFiles = splits.map(::File)
         val stamp =
             reported +
@@ -53,7 +61,7 @@ object HostBuild {
     internal fun matchSource(reported: String, fingerprint: String): String {
         if ((reported.substringAfter('/', "").toLongOrNull() ?: 0) <= 0) return reported
         val candidate = sourceProfiles[fingerprint] ?: return reported
-        return if (reported.substringBefore('/') == known[candidate]) candidate else reported
+        return if (reported.substringBefore('/') == candidate.substringBefore('/')) candidate else reported
     }
 
     internal fun containsCode(split: File): Boolean =
