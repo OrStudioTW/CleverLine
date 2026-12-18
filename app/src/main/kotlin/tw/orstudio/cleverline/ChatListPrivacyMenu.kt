@@ -8,7 +8,6 @@ import java.lang.ref.WeakReference
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
-import java.util.ArrayList
 import java.util.Collections
 import java.util.IdentityHashMap
 
@@ -38,16 +37,7 @@ object ChatListPrivacyMenu {
                                 return
                             try {
                                 val model = param.args[if (latest) 0 else 3]
-                                if (!contract.chatModel!!.isInstance(model)) return
-                                val id = contract.chatId!!.get(model) as String?
-                                if (!ChatPrivacySettings.isSupportedChatId(id)) return
-                                val type = contract.chatType!!.get(model)
-                                val kind = type as? Enum<*>
-                                if (
-                                    kind == null ||
-                                        !setOf("SINGLE", "GROUP", "ROOM", "OA").contains(kind.name)
-                                )
-                                    return
+                                if (model == null || contract.selection.currentChat(model) == null) return
                                 val dismiss: Any?
                                 var buttons = 1
                                 if (latest) {
@@ -62,11 +52,11 @@ object ChatListPrivacyMenu {
                                         (contract.actionList!!.invoke(null, model) as List<*>).size
                                 } else dismiss = param.args[0]
                                 if (buttons == 0) return
-                                current.set(Frame(id, dismiss, buttons))
+                                current.set(Frame(model, dismiss, buttons))
                                 // Keep our sibling action in the same native restart group on every
                                 // render.
                                 val flags = if (latest) 3 else 5
-                                param.args[flags] = param.args[flags] as Int or 4
+                                param.args[flags] = (param.args[flags] as Int and 14.inv()) or 4
                             } catch (error: Throwable) {
                                 warn(error)
                             }
@@ -82,17 +72,7 @@ object ChatListPrivacyMenu {
                     object : HookCallback() {
                         override fun afterHookedMethod(param: HookCall) {
                             val frame = current.get()
-                            if (
-                                !contract.ready ||
-                                    param.hasThrowable() ||
-                                    frame == null ||
-                                    frame.appended
-                            )
-                                return
-                            if (--frame.remainingButtons > 0) return
-                            // This runs before the native bottom-actions group closes, including
-                            // restarts.
-                            frame.appended = true
+                            if (!contract.ready || frame == null || !frame.rows.appendAfter(param.hasThrowable())) return
                             try {
                                 val composer = param.args[4]
                                 val context =
@@ -105,30 +85,9 @@ object ChatListPrivacyMenu {
                                         activity.isDestroyed()
                                 )
                                     return
-                                val owner = WeakReference<Activity?>(activity)
-                                val click =
-                                    contract.callback(
-                                        contract.function0,
-                                        { args ->
-                                            val target = owner.get()
-                                            if (
-                                                target == null ||
-                                                    target.isFinishing() ||
-                                                    target.isDestroyed()
-                                            )
-                                                return@callback
-                                            try {
-                                                contract.dismiss!!.invoke(frame.dismiss)
-                                                ChatPrivacyControls.showChatPrivacyDialog(
-                                                    target,
-                                                    frame.chatId,
-                                                    target.getWindow()!!.getDecorView(),
-                                                )
-                                            } catch (error: Throwable) {
-                                                warn(error)
-                                            }
-                                        },
-                                    )
+                                val click = contract.click(activity, { frame.model }) {
+                                    contract.dismiss!!.invoke(frame.dismiss)
+                                } ?: return
                                 val label =
                                     contract.callback(
                                         contract.function2,
@@ -165,22 +124,88 @@ object ChatListPrivacyMenu {
                 contract.ready = true
                 installed = true
                 ModuleEntry.log("Chat list privacy popup hooks installed for " + version)
+                if ("previewActions" in binding.description.methods) {
+                    runCatching { installPreview(binding, contract) }.onFailure {
+                        ModuleEntry.log("Chat preview hooks unavailable: ${it.javaClass.simpleName}")
+                    }
+                } else if (latest) ModuleEntry.log("Chat preview actions not resolved")
             }
         } catch (error: Throwable) {
             warn(error)
         }
     }
 
+    private fun installPreview(binding: HostContract, contract: Contract) {
+        val items = binding.field("previewItems")
+        val getter = binding.method("previewModel")
+        val button = binding.method("previewButton")
+        val lambda = binding.method("previewLambda")
+        val text = binding.method("previewText")
+        val current = ThreadLocal<Rows?>()
+        val previous = "cleverline.preview.previous"
+        val label = contract.callback(contract.function2) { args ->
+            text.invoke(null, "CleverLine", args!![0], 6)
+        }
+        var observed = false
+        Hooks.transaction {
+            Hooks.hookMethod(binding.method("previewActions"), object : HookCallback() {
+                override fun beforeHookedMethod(param: HookCall) {
+                    param.setObjectExtra(previous, current.get())
+                    current.remove()
+                    if (Looper.myLooper() != Looper.getMainLooper()) return
+                    val list = items.get(param.args[0]) as? List<*> ?: return
+                    if (list.isEmpty()) return
+                    current.set(Rows(list.size, param.args[1] != null))
+                    param.args[5] = (param.args[5] as Int and 14.inv()) or 4
+                }
+
+                override fun afterHookedMethod(param: HookCall) {
+                    param.restoreExtra<Rows>(previous, current)
+                }
+            })
+            Hooks.hookMethod(button, object : HookCallback() {
+                override fun afterHookedMethod(param: HookCall) {
+                    if (current.get()?.appendAfter(param.hasThrowable()) != true) return
+                    try {
+                        val composer = param.args[2]
+                        val context = contract.readLocal!!.invoke(composer, contract.contextKey) as? Context
+                        val owner = activity(context) ?: return
+                        if (!getter.declaringClass.isInstance(owner) || owner.isFinishing || owner.isDestroyed) return
+                        val click = contract.click(owner, { getter.invoke(it) }) ?: return
+                        val content = lambda.invoke(null, "CleverLine.preview".hashCode(), label, composer)
+                        button.invoke(null, click, content, composer, 48)
+                        if (!observed) {
+                            observed = true
+                            ModuleEntry.log("Chat preview privacy action appended")
+                        }
+                    } catch (error: Throwable) {
+                        warn(error)
+                    }
+                }
+            })
+        }
+        ModuleEntry.log("Chat preview privacy hooks installed")
+    }
+
+    internal class Selection(private val modelType: Class<*>, private val id: Field, private val type: Field) {
+        fun matches(model: Any?, expected: String) = model != null && currentChat(model) == expected
+
+        fun currentChat(model: Any): String? {
+            if (!modelType.isInstance(model)) return null
+            val kind = type.get(model) as? Enum<*> ?: return null
+            if (kind.name !in setOf("SINGLE", "GROUP", "ROOM", "OA")) return null
+            return (id.get(model) as? String)?.takeIf { ChatPrivacySettings.isSupportedChatId(it) }
+        }
+    }
+
     private class Contract
     @Throws(Exception::class)
-    constructor(binding: HostContract) {
+    constructor(private val binding: HostContract) {
         val latest = binding.flag("modern")
         val textModern = binding.flag("textModern")
-        val chatModel: Class<*>?
+        val selection = Selection(binding.type("chatModel"), binding.field("chatId"), binding.field("chatType"))
         val function0: Class<*>?
         val function2: Class<*>?
-        val chatId: Field?
-        val chatType: Field?
         val selectionDismiss: Field?
         val actions: Method?
         val button: Method?
@@ -194,11 +219,8 @@ object ChatListPrivacyMenu {
         var observed: Boolean = false
 
         init {
-            chatModel = binding.type("chatModel")
             function0 = binding.type("function0")
             function2 = binding.type("function2")
-            chatId = binding.field("chatId")
-            chatType = binding.field("chatType")
             selectionDismiss = if (latest) binding.field("selectionDismiss") else null
             actions = binding.method("actions")
             button = binding.method("button")
@@ -264,6 +286,29 @@ object ChatListPrivacyMenu {
                 )
         }
 
+        fun click(activity: Activity, model: (Activity) -> Any?, dismissPopup: () -> Unit = {}): Any? {
+            val selected = selection.currentChat(model(activity) ?: return null) ?: return null
+            val owner = WeakReference(activity)
+            return callback(function0) {
+                val target = owner.get() ?: return@callback
+                if (target.isFinishing || target.isDestroyed) return@callback
+                try {
+                    if (!selection.matches(model(target), selected)) return@callback
+                    dismissPopup()
+                    ChatPrivacyControls.showChatPrivacyDialog(
+                        target, selected, target.window.decorView, RecallDiagnostics.Source.CHAT_LIST,
+                    ) {
+                        val latestModel = model(target)
+                        if (selection.matches(latestModel, selected))
+                            NativeMuteState.read(binding, latestModel, selected)
+                        else null
+                    }
+                } catch (error: Throwable) {
+                    warn(error)
+                }
+            }
+        }
+
         fun callback(type: Class<*>?, action: Action?): Any? {
             return Proxy.newProxyInstance(
                 type!!.getClassLoader(),
@@ -291,8 +336,17 @@ object ChatListPrivacyMenu {
         @Throws(Throwable::class) fun invoke(args: Array<Any?>?)
     }
 
-    private class Frame(val chatId: String?, val dismiss: Any?, var remainingButtons: Int) {
-        var appended: Boolean = false
+    private class Frame(val model: Any, val dismiss: Any?, buttons: Int) {
+        val rows = Rows(buttons)
+    }
+
+    internal class Rows(count: Int, extra: Boolean = false) {
+        private var remaining = if (count > 0 && extra) count + 1 else count
+
+        fun appendAfter(failed: Boolean): Boolean {
+            if (failed) remaining = 0
+            return remaining > 0 && --remaining == 0
+        }
     }
 
     private fun activity(context: Context?): Activity? {

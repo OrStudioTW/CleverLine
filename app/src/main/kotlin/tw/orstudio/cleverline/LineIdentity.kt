@@ -35,7 +35,7 @@ object LineIdentity {
             if (resolved != reported) {
                 ModuleEntry.log("Host APK source profile verified: $resolved (reported $reported)")
             } else if (HostBuild.knownVersion(resolved) == null) {
-                ModuleEntry.log("Host APK source profile unavailable: $reported")
+                ModuleEntry.log("LINE $reported will use semantic bindings")
             }
         }
         return resolved

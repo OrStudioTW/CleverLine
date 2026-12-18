@@ -9,8 +9,82 @@ import tw.orstudio.cleverline.resolver.SemanticRules.Companion.OBJECT
 import tw.orstudio.cleverline.resolver.SemanticRules.Companion.LIST
 
 class NativeRules(private val g: DexGraph, private val resources: Map<String,Int>) {
+    fun labs(): Bindings = BindingBuilder("labs").run {
+        val routes = g.find(Query(strings = listOf("arguments_extra"), params = listOf("Landroid/os/Bundle;"), returns = "V"))
+            .filter { it.name == "onCreate" && g.subtype(it.definingClass, "Landroid/app/Activity;") }
+        val routeEnum = unique("Labs settings route enum", g.find(Query(strings = listOf("LABS_SETTINGS")))
+            .filter { it.name == "<clinit>" && g.clazz(it.definingClass).superclass == "Ljava/lang/Enum;" &&
+                "LABS_SETTINGS" in g.strings(it) }).definingClass
+        val labs = g.enumConstant(routeEnum, "LABS_SETTINGS")
+        val fragment = unique("Labs fragment", routes.mapNotNull { route ->
+            runCatching { labsFragment(route, labs) }.getOrNull()
+        }.distinct())
+        method("created", created(fragment))
+        build()
+    }
+
+    private fun labsFragment(route: Method, labs: Field): String {
+        val mapping = unique("settings switch map", g.fields(route).filter { it.type == "[I" }.distinct())
+        val initializer = unique("settings switch initializer", g.methods(mapping.definingClass)
+            .filter { it.name == "<clinit>" && g.fields(it).any { field -> field == mapping } })
+        val assignments = RegisterFlow(g, initializer)
+        val labsCase = unique("Labs switch case", assignments.code.indices.mapNotNull { index ->
+            val store = assignments.code[index] as? ThreeRegisterInstruction ?: return@mapNotNull null
+            if (store.opcode.name != "aput") return@mapNotNull null
+            val ordinal = assignments.origin(index, store.registerC) as? Origin.Call ?: return@mapNotNull null
+            if (ordinal.descriptor != "Ljava/lang/Enum;->ordinal()I" ||
+                assignments.arguments(ordinal.site).singleOrNull() != Origin.Field(labs.toString())) return@mapNotNull null
+            (assignments.origin(index, store.registerA) as? Origin.Number)?.value?.toInt()
+        })
+        val routing = RegisterFlow(g, route)
+        val code = routing.code
+        var address = 0
+        val addresses = code.map { instruction -> address.also { address += instruction.codeUnits } }
+        val switch = unique("settings routing switch", code.indices.filter { index ->
+            val instruction = code[index]
+            instruction.opcode.name in setOf("packed-switch", "sparse-switch") &&
+                (code.getOrNull(index - 2) as? ThreeRegisterInstruction)?.let { load ->
+                    load.opcode.name == "aget" && load.registerA == (instruction as OneRegisterInstruction).registerA &&
+                        routing.origin(index - 2, load.registerB) == Origin.Field(mapping.toString())
+                } == true
+        })
+        val payload = code[addresses.indexOf(addresses[switch] + (code[switch] as OffsetInstruction).codeOffset)] as SwitchPayload
+        val branch = addresses.indexOf(addresses[switch] + unique("Labs route target",
+            payload.switchElements.filter { it.key == labsCase }).offset)
+        check(code[branch].opcode.name == "new-instance") { "Labs route no longer constructs a fragment" }
+        val fragment = ((code[branch] as ReferenceInstruction).reference as TypeReference).type
+        val constructor = (code.getOrNull(branch + 1) as? ReferenceInstruction)?.reference as? MethodReference
+        check(constructor?.definingClass == fragment && constructor.name == "<init>" &&
+            constructor.parameterTypes.isEmpty() && routing.arguments(branch + 1).singleOrNull() == Origin.Instance(fragment, branch))
+        return fragment
+    }
+
+    private fun created(fragment: String): Method = unique("fragment onViewCreated", g.methods(fragment).filter {
+        it.name == "onViewCreated" && Modifier.isPublic(it.accessFlags) &&
+            it.matches(listOf("Landroid/view/View;", "Landroid/os/Bundle;"), "V", false) &&
+            it.implementation != null
+    })
+
     fun menu(): Bindings = BindingBuilder("menu").run {
-        val fragment="Lcom/linecorp/chathistory/menu/ChatHistoryMenuFragment;";type("fragment",fragment)
+        val screen = resources.getValue("layout/fragment_chat_history_menu")
+        check(screen != 0)
+        val inflater = "Landroid/view/LayoutInflater;"
+        val group = "Landroid/view/ViewGroup;"
+        val view = "Landroid/view/View;"
+        val fragment = unique("chat history menu fragment",
+            g.find(Query(number = screen, params = listOf(inflater, group, "Landroid/os/Bundle;"), returns = view))
+                .filter { candidate ->
+                    if (candidate.name != "onCreateView") return@filter false
+                    val flow = RegisterFlow(g, candidate)
+                    flow.code.indices.any { index ->
+                        val call = (flow.code[index] as? ReferenceInstruction)?.reference as? MethodReference
+                        call?.definingClass == inflater && call.name == "inflate" &&
+                            call.parameterTypes == listOf("I", group, "Z") && call.returnType == view &&
+                            flow.arguments(index).getOrNull(1) == Origin.Number(screen.toLong())
+                    }
+                }).definingClass
+        type("fragment",fragment)
+        method("created", created(fragment))
         val adapter=unique("menu adapter field",g.fields(fragment).filter {f ->
             !Modifier.isStatic(f.accessFlags) && f.type.startsWith("L") &&
                 runCatching {g.inherited(f.type,"notifyItemInserted",listOf("I"),"V")}.isSuccess
@@ -54,11 +128,11 @@ class NativeRules(private val g: DexGraph, private val resources: Map<String,Int
     }
 
     fun lyp(): Bindings = BindingBuilder("lyp").run {
-        val render=unique("LYP renderer",g.find(Query(params=listOf(STRING,null,null,null),static=false)).filter {m ->
-            m.definingClass.startsWith("Lcom/linecorp/line/home/ui/impl/lyprecommendation/") &&
-            m.parameterTypes.size==4 && m.parameterTypes[0]==STRING && m.returnType.startsWith("L") &&
-                Modifier.isPublic(m.accessFlags) && !Modifier.isStatic(m.accessFlags)
-        });method("render",render)
+        val recommendation = g.find(Query(strings = listOf("HomeTabLypRecommendation(lypRecommendation="),
+            params = emptyList(), returns = STRING, static = false)).filter { it.name == "toString" }
+        if (recommendation.isEmpty()) error("LYP renderer candidates=0 []")
+        val render = rendererForModel("LYP renderer", unique("LYP recommendation model", recommendation).definingClass)
+        method("render",render)
         val model=type("model",render.returnType)
         val construct=unique("native rendering model constructor",g.methods(model).filter {it.name=="<init>" && it.parameterTypes.size==3})
         for(i in 0..2)field("emptyProperty$i",g.constructorField(construct,i))
@@ -67,8 +141,153 @@ class NativeRules(private val g: DexGraph, private val resources: Map<String,Int
         g.flow(composer,this);build()
     }
 
+    fun homeAdViews(): Bindings = BindingBuilder("homeAdViews").run {
+        val view = "Landroid/view/View;"
+        val candidates = g.find(Query(strings = listOf("targetView"), params = emptyList(), returns = view, static = false))
+            .filter { getter ->
+                "targetView" in g.strings(getter) &&
+                    g.fields(getter).any { it.definingClass == getter.definingClass && it.type == view } &&
+                    g.subtype(getter.definingClass, "Landroidx/constraintlayout/widget/ConstraintLayout;") &&
+                    g.subtype(getter.definingClass, "Landroidx/lifecycle/DefaultLifecycleObserver;") &&
+                    g.methods(getter.definingClass).any { it.name == "onDrawForeground" &&
+                        it.matches(listOf("Landroid/graphics/Canvas;"), "V", false) }
+            }.map { it.definingClass }.distinct()
+        val (drawing, lifecycle) = candidates.partition { owner ->
+            g.methods(owner).any { it.name == "<init>" && g.hasCall(it, view, "setWillNotDraw") }
+        }
+        type("legacy", unique("LAD ad view base", drawing))
+        type("modern", unique("LYAD ad view base", lifecycle))
+        build()
+    }
+
+    fun homeFlexAd(): Bindings = BindingBuilder("homeFlexAd").run {
+        val flex = unique("GCS Flex model", g.find(Query(strings = listOf("Flex(jsonString=", ", templateId=")))
+            .filter { it.name == "toString" && it.matches(emptyList(), STRING, false) }).definingClass
+        val render = rendererForModel("GCS Flex renderer", flex)
+        field("json", flexPayload(flex, render))
+        method("render", render)
+        val compose = render.parameterTypes[3].toString()
+        val surface = render.parameterTypes[2].toString()
+        val contentModel = render.parameterTypes[1].toString()
+        fun adModel(label: String): String = unique("GCS $label model", g.find(Query(strings = listOf(label)))
+            .filter { it.name == "toString" && g.subtype(it.definingClass, contentModel) }).definingClass
+        val ad = type("nativeAd", adModel("AdModel(mediaPage="))
+        val performanceAd = type("performanceAd", adModel("HomePerformanceAd(inventoryId="))
+        val nativeRender = unique("GCS native ad renderer", g.find(Query(
+            params = render.parameterTypes.map { it.toString() }, returns = render.returnType, static = false
+        )).filter { candidate ->
+            val initializer = g.methods(candidate.definingClass).singleOrNull {
+                it.name == "<init>" && it.parameterTypes.size == 1
+            } ?: return@filter false
+            val factory = initializer.parameterTypes.single().toString()
+            if (g.calls(candidate).none {
+                    it.definingClass == factory && it.returnType.startsWith("L") && STRING in it.parameterTypes
+                }) {
+                return@filter false
+            }
+            val registeredModels = g.methods(factory).filter { it.name == "<init>" }
+                .flatMap { base -> g.callers(base) }
+                .filter { it.name == "<init>" && g.clazz(it.definingClass).superclass == factory }
+                .flatMap { implementation -> g.refs(implementation).filterIsInstance<TypeReference>().map { it.type } }
+            ad in registeredModels && performanceAd in registeredModels
+        })
+        method("nativeRender", nativeRender)
+        val pageAccessors = g.methods(surface).filter { candidate ->
+            candidate.parameterTypes.isEmpty() && !Modifier.isStatic(candidate.accessFlags) &&
+                candidate.returnType.startsWith("L")
+        }
+        val dynamicPage = unique("GCS dynamic page model", g.find(Query(
+            strings = listOf("DynamicPage(primary=", ", extra="), params = emptyList(), returns = STRING, static = false
+        )).filter { it.name == "toString" }).definingClass
+        val primaryField = g.labelledField(dynamicPage, "DynamicPage(primary=", STRING)
+        val primaryGetter = unique("GCS dynamic page primary getter", g.methods(dynamicPage).filter { getter ->
+            getter.matches(emptyList(), STRING, false) && g.calls(getter).isEmpty() &&
+                g.fields(getter).singleOrNull() == primaryField
+        })
+        val homeEnums = g.find(Query(strings = listOf("home-v3tab", "HOME_TAB")))
+            .filter { it.name == "<clinit>" && "home-v3tab" in g.strings(it) && "HOME_TAB" in g.strings(it) }
+            .map { it.definingClass }.filter { g.clazz(it).superclass == "Ljava/lang/Enum;" }
+        fun pageType(type: String) = type != OBJECT && g.subtype(dynamicPage, type) && homeEnums.any { g.subtype(it, type) }
+        val accessors = pageAccessors.filter { pageType(it.returnType) }
+        val page = if (accessors.isNotEmpty()) {
+            method("page", unique("GCS Home page accessor", accessors)).returnType
+        } else {
+            val member = unique("GCS Home page field", g.fields(surface).filter {
+                !Modifier.isStatic(it.accessFlags) && Modifier.isFinal(it.accessFlags) && pageType(it.type)
+            })
+            field("page", member).type
+        }
+        method("primary", g.inherited(page, primaryGetter.name, emptyList(), STRING))
+        val model = render.returnType
+        val constructor = unique("GCS rendering model constructor", g.methods(model).filter {
+            it.name == "<init>" && it.parameterTypes.size == 3
+        })
+        val classInit = unique("GCS rendering model initializer", g.methods(model).filter { it.name == "<clinit>" })
+        val flow = RegisterFlow(g, classInit)
+        val empty = flow.code.indices.mapNotNull { index ->
+            val instruction = flow.code[index]
+            val ref = (instruction as? ReferenceInstruction)?.reference as? FieldReference
+            if (instruction.opcode.name != "sput-object" || instruction !is OneRegisterInstruction ||
+                ref?.definingClass != model || ref.type != model) return@mapNotNull null
+            val instance = flow.origin(index, instruction.registerA) ?: return@mapNotNull null
+            val isEmpty = (0 until index).any { site ->
+                val call = (flow.code[site] as? ReferenceInstruction)?.reference
+                val args = if (call == constructor) flow.arguments(site) else emptyList()
+                args.size == 4 && args.first() == instance && args.drop(1).all { it == Origin.Number(0) } &&
+                    flow.dominates(site, index)
+            }
+            if (isEmpty && listOf(render, nativeRender).all { renderer -> g.fields(renderer).any { it == ref } }) {
+                g.field(ref.toString())
+            } else null
+        }
+        field("empty", unique("GCS empty rendering model", empty))
+        type("flex", flex)
+        g.flow(compose, this)
+        build()
+    }
+
+    private fun flexPayload(model: String, render: Method): Field {
+        val description = g.methods(model).single { it.name == "toString" && it.matches(emptyList(), STRING, false) }
+        if (g.strings(description).none { it.contains("Flex(jsonString=__MASKED__, templateId=") }) {
+            return g.labelledField(model, "Flex(jsonString=", STRING)
+        }
+        val constructor = unique("masked Flex constructor", g.methods(model).filter {
+            it.name == "<init>" && it.matches(listOf(OBJECT, STRING), "V", false)
+        })
+        val payload = g.constructorField(constructor, 0)
+        val template = g.constructorField(constructor, 1)
+        check(payload.type == OBJECT && template.type == STRING && template in g.fields(description))
+        val flow = RegisterFlow(g, render)
+        check(flow.code.indices.any { index ->
+            val call = (flow.code[index] as? ReferenceInstruction)?.reference as? MethodReference
+                ?: return@any false
+            call.parameterTypes.take(3) == listOf(render.parameterTypes[2], OBJECT, STRING) &&
+                flow.arguments(index).take(3) == listOf(
+                    Origin.Parameter(2), Origin.Field(payload.toString(), Origin.Parameter(1)),
+                    Origin.Field(template.toString(), Origin.Parameter(1))
+                )
+        }) { "Unverified Flex payload and template flow" }
+        return payload
+    }
+
+    private fun rendererForModel(role: String, model: String): Method =
+        unique(role, g.find(Query(params = listOf(STRING, null, null, null), static = false))
+            .filter { candidate ->
+                candidate.returnType.startsWith("L") &&
+                    g.refs(candidate).filterIsInstance<TypeReference>().any { it.type == model } &&
+                    g.subtype(model, candidate.parameterTypes[1].toString()) &&
+                    g.methods(candidate.definingClass).any { constructor ->
+                        constructor.name == "<init>" && g.refs(constructor)
+                            .filterIsInstance<TypeReference>().any { it.type == model }
+                    }
+            })
+
     fun xml(): Bindings = BindingBuilder("xml").run {
-        val fragment="Lcom/linecorp/line/chatlist/view/fragment/ChatListPageFragment;"
+        val fragment = unique("chat list page fragment", g.find(Query(
+            strings = listOf("onPageViewActionObserved", "onItemViewActionObserved"),
+            params = listOf("Landroid/view/LayoutInflater;", "Landroid/view/ViewGroup;", "Landroid/os/Bundle;"),
+            returns = "Landroid/view/View;", static = false
+        )).filter { it.name == "onCreateView" }).definingClass
         val adapterField=unique("chat page adapter",g.fields(fragment).filter {f ->
             !Modifier.isStatic(f.accessFlags) && f.type.startsWith("L") && runCatching {
                 g.methods(f.type).any {it.name=="onBindViewHolder" && it.parameterTypes.size==3 && it.parameterTypes[1]=="I" && it.parameterTypes[2]==LIST}

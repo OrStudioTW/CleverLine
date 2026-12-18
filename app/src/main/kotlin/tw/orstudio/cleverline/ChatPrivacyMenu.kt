@@ -1,98 +1,64 @@
 package tw.orstudio.cleverline
 
 import android.app.Activity
-import android.os.Handler
-import android.os.Looper
-import android.os.Bundle
 import android.view.View
 import android.widget.TextView
 import java.lang.ref.WeakReference
 import java.lang.reflect.Constructor
 import java.lang.reflect.Field
 import java.lang.reflect.Method
-import java.lang.reflect.Modifier
 import java.lang.reflect.Proxy
 import java.util.ArrayList
 import java.util.Collections
-import java.util.HashMap
 import java.util.WeakHashMap
 
 object ChatPrivacyMenu {
-    private val FRAGMENT: String = "com.linecorp.chathistory.menu.ChatHistoryMenuFragment"
-    private val contracts: MutableMap<String?, Contract?> = HashMap<String?, Contract?>()
     private var warningLogged: Boolean = false
-    private var currentFragment: WeakReference<Any>? = null
 
-    fun install(loader: ClassLoader?) {
-        try {
-            val fragment = loader!!.loadClass(FRAGMENT)
-            val created =
-                fragment!!.getDeclaredMethod("onViewCreated", View::class.java, Bundle::class.java)
+    fun install() {
+        SemanticRuntime.onReady("menu", "menu-fragment") { binding ->
+            val fragment = binding.type("fragment")
+            val created = binding.method("created")
+            check(created.declaringClass == fragment)
             val destroyed = inheritedMethod(fragment, "onDestroyView")
-            Hooks.hookMethod(
-                created,
-                object : HookCallback() {
-                    override fun afterHookedMethod(param: HookCall) {
-                        if (param.hasThrowable()) return
-                        try {
-                            val activity =
-                                fragment.getMethod("getActivity").invoke(param.thisObject)
-                                    as Activity?
-                            if (activity == null || activity.isFinishing()) return
-                            val identity = LineIdentity.verify(activity)
-                            currentFragment = WeakReference(requireNotNull(param.thisObject))
-                            val resolved = SemanticRuntime.peek("menu")
-                            if (resolved != null) {
-                                var contract = contracts[identity]
-                                if (contract == null) {
-                                    contract = Contract(resolved, fragment)
-                                    contracts[identity] = contract
-                                }
+            Hooks.transaction {
+                val contract = Contract(binding, fragment)
+                Hooks.hookMethod(
+                    created,
+                    object : HookCallback() {
+                        override fun afterHookedMethod(param: HookCall) {
+                            if (param.hasThrowable()) return
+                            try {
+                                val activity = contract.getActivity?.invoke(param.thisObject) as? Activity ?: return
+                                if (activity.isFinishing || activity.isDestroyed) return
                                 contract.attach(param.thisObject, activity)
-                            } else {
-                                SemanticRuntime.onReady("menu", "menu-fragment") { binding ->
-                                    Handler(Looper.getMainLooper()).post {
-                                        try {
-                                            val contract = contracts[identity] ?: Contract(binding, fragment).also { contracts[identity] = it }
-                                            val target = currentFragment?.get() ?: return@post
-                                            if (fragment.getMethod("getView").invoke(target) == null) return@post
-                                            val owner = fragment.getMethod("getActivity").invoke(target) as? Activity ?: return@post
-                                            if (!owner.isFinishing && !owner.isDestroyed) contract.attach(target, owner)
-                                        } catch (error: Throwable) { warn(error) }
-                                    }
-                                }
+                            } catch (error: Throwable) {
+                                warn(error)
                             }
-                        } catch (error: Throwable) {
-                            warn(error)
                         }
-                    }
-                },
-            )
-            Hooks.hookMethod(
-                destroyed,
-                object : HookCallback() {
-                    override fun beforeHookedMethod(param: HookCall) {
-                        if (FRAGMENT != param.thisObject!!.javaClass.name) return
-                        if (currentFragment?.get() === param.thisObject) currentFragment = null
-                        try {
-                            val activity =
-                                fragment.getMethod("getActivity").invoke(param.thisObject)
-                                    as Activity?
-                            if (activity != null) ChatPrivacyControls.dismissOwnerDialog(activity)
-                        } catch (error: Throwable) {
-                            warn(error)
+                    },
+                )
+                Hooks.hookMethod(
+                    destroyed,
+                    object : HookCallback() {
+                        override fun beforeHookedMethod(param: HookCall) {
+                            if (param.thisObject?.javaClass != fragment) return
+                            try {
+                                val activity = contract.getActivity?.invoke(param.thisObject) as? Activity ?: return
+                                ChatPrivacyControls.dismissOwnerDialog(activity)
+                            } catch (error: Throwable) {
+                                warn(error)
+                            }
                         }
-                    }
-                },
-            )
-        } catch (error: Throwable) {
-            warn(error)
+                    },
+                )
+            }
         }
     }
 
     private class Contract
     @Throws(Exception::class)
-    constructor(binding: HostContract, fragment: Class<*>?) {
+    constructor(private val binding: HostContract, fragment: Class<*>?) {
         val fragmentAdapter: Field?
         val fragmentData: Field?
         val chatId: Field?
@@ -188,7 +154,10 @@ object ChatPrivacyMenu {
                                             currentActivity,
                                             currentChat,
                                             root,
-                                        )
+                                            RecallDiagnostics.Source.CHAT_MENU,
+                                        ) {
+                                            NativeMuteState.read(binding, fragmentData!!.get(owner.get()), currentChat)
+                                        }
                                     }
                                 } catch (error: Throwable) {
                                     warn(error)
@@ -241,16 +210,6 @@ object ChatPrivacyMenu {
             current = current.getSuperclass()
         }
         throw NoSuchMethodException(name)
-    }
-
-    @Throws(Exception::class)
-    private fun field(owner: Class<*>?, name: String?, type: Class<*>?): Field? {
-        val field = owner!!.getDeclaredField(name)
-        if (field.getType() != type || Modifier.isStatic(field.getModifiers())) {
-            throw IllegalStateException("Native menu field mismatch")
-        }
-        field.setAccessible(true)
-        return field
     }
 
     private fun warn(error: Throwable?) {

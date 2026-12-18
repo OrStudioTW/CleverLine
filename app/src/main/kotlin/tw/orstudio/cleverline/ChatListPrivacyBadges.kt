@@ -54,6 +54,7 @@ object ChatListPrivacyBadges {
                     )) resource(host, "drawable", name)
                 resource(host, "color", "quaternaryNeutralFill")
                 val controller = Controller(settings)
+                val muteTitle = XmlMuteTitle(requireNotNull(settings))
                 val bindHook =
                     object : HookCallback() {
                         override fun beforeHookedMethod(param: HookCall) {
@@ -73,6 +74,7 @@ object ChatListPrivacyBadges {
                                     "cleverline.list.chat",
                                     if (model == null) null else chat!!.get(model),
                                 )
+                                param.setObjectExtra("cleverline.list.model", model)
                             } catch (error: Throwable) {
                                 warn(error)
                             }
@@ -92,10 +94,10 @@ object ChatListPrivacyBadges {
                                 // context-name
                                 // guess.
 
-                                controller.bind(
-                                    view,
-                                    param.getObjectExtra("cleverline.list.chat") as String?,
-                                )
+                                val id = param.getObjectExtra("cleverline.list.chat") as String?
+                                val model = param.getObjectExtra("cleverline.list.model")
+                                runCatching { muteTitle.bind(view, id, NativeMuteState.read(contract, model, id)) }
+                                controller.bind(view, id)
                             } catch (error: Throwable) {
                                 warn(error)
                             }
@@ -104,7 +106,10 @@ object ChatListPrivacyBadges {
                 Hooks.hookMethod(fullBind, bindHook)
                 Hooks.hookMethod(payloadBind, bindHook)
                 controller.listener = { prefs, key ->
-                    controller.main.post(Runnable({ controller.refreshAll() }))
+                    controller.main.post {
+                        controller.refreshAll()
+                        runCatching { muteTitle.refreshAll() }
+                    }
                 }
                 host
                     .getSharedPreferences("tw.orstudio.cleverline.settings", Context.MODE_PRIVATE)!!

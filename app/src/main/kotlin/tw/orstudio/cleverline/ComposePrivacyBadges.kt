@@ -11,10 +11,12 @@ import java.lang.reflect.Constructor
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.util.concurrent.atomic.AtomicLong
+import tw.orstudio.cleverline.resolver.ComposeIconLayout
 
 object ComposePrivacyBadges {
     private val READ: String = "cleverline.avoid_read"
     private val RECALL: String = "cleverline.prevent_unsend"
+    private const val READ_LABEL = "避免顯示已讀"
     @Volatile private var active: Controller? = null
     private var warned: Boolean = false
 
@@ -37,8 +39,11 @@ object ComposePrivacyBadges {
                 val pair = pairType.getConstructor(Any::class.java, Any::class.java)
                 val trailing = contract.method("trailing")
                 val icons = contract.method("icons")
-                val listIndex = if (latest) 4 else 3
-                val composerIndex = if (latest) 2 else 4
+                val iconLayout = ComposeIconLayout.resolve(icons.parameterTypes.toList(),
+                    Int::class.javaPrimitiveType!!, trailing.parameterTypes[1],
+                    trailing.parameterTypes[4], String::class.java, List::class.java)
+                val listIndex = iconLayout.icons
+                val composerIndex = iconLayout.composer
                 val badgeRender = contract.method("badgeRender")
                 val iconRow = contract.method("iconRow")
                 val start = contract.field("startArrangement").get(null)
@@ -155,7 +160,8 @@ object ComposePrivacyBadges {
                                         read,
                                         recall,
                                     )
-                                param.args[0] = (param.args[0] as Int and 896.inv()) or 256
+                                param.args[iconLayout.mask] =
+                                    (param.args[iconLayout.mask] as Int and 896.inv()) or 256
                                 controller.noteAppend()
                             } catch (error: Throwable) {
                                 warn(error)
@@ -217,6 +223,7 @@ object ComposePrivacyBadges {
                             if (!controller.ready || label == null) return
                             param.args[1] = label
                             var defaults = param.args[9] as Int and 2.inv()
+                            if (label.startsWith(READ_LABEL)) defaults = defaults or 16
                             if (tint != null) {
                                 param.args[6] = tint
                                 defaults = defaults and 64.inv()
@@ -237,6 +244,12 @@ object ComposePrivacyBadges {
                     .registerOnSharedPreferenceChangeListener(controller.listener)
                 active = controller
                 controller.ready = true
+                runCatching {
+                    ComposeMuteTitle.install(host, contract, requireNotNull(settings),
+                        observe = { composer -> value.invoke(collect.invoke(null, flow, composer, 0)) },
+                        color = { composer -> paletteColor.invoke(readPalette.invoke(composer, themeKey), green) as Long },
+                    )
+                }.onFailure { ModuleEntry.log("Local mute title unavailable: ${it.javaClass.simpleName}") }
                 ModuleEntry.log("Compose chat privacy badge hooks installed for " + version)
             }
         } catch (error: Throwable) {
@@ -286,8 +299,8 @@ object ComposePrivacyBadges {
             if (!tag!!.getDeclaringClass().isInstance(badge)) return null
             try {
                 val name = tag.get(badge)
-                if ((READ + ".on") == name) return "避免顯示已讀：已開啟"
-                if ((READ + ".off") == name) return "避免顯示已讀：已關閉"
+                if ((READ + ".on") == name) return "$READ_LABEL：已開啟"
+                if ((READ + ".off") == name) return "$READ_LABEL：已關閉"
                 if ((RECALL + ".on") == name) return "避免回收訊息：已開啟"
                 if ((RECALL + ".off") == name) return "避免回收訊息：已關閉"
                 return null

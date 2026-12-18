@@ -14,7 +14,7 @@ def main():
     args = parser.parse_args()
     source = Path("app/src/main/kotlin/tw/orstudio/cleverline/HostBuild.kt").read_text(encoding="utf-8")
     profiles = dict(re.findall(r'"([0-9a-f]{64})"\s+to\s+"([0-9./]+)"', source))
-    assert len(profiles) == 4, "Expected the four pinned source profiles"
+    assert len(profiles) == 6, "Expected six pinned source profiles"
     results = []
     for identity in sorted(profiles.values()):
         version = identity.split("/")[0]

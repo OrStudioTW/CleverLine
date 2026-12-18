@@ -1,0 +1,10 @@
+1	marker
+T	clock	Lut1/d;
+T	footer	Lut1/c;
+M	bind	Lbt1/k;->d0(Lbg1/e;Lui1/b;Ljg1/h;ILul6/n;Lb82/b;Z)V
+M	common	Ljg1/h;->b()Ljg1/c;
+M	footer	Lbt1/k;->g0()Lut1/c;
+F	chatId	Ljg1/c;->a:Ljava/lang/String;
+F	clock	Lut1/c;->A:Lut1/d;
+F	serverId	Ljg1/c;->c:J
+F	text	Lut1/d;->a:Landroid/widget/TextView;

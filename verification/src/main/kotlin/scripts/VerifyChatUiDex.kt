@@ -227,7 +227,7 @@ object VerifyChatUiDex {
                     )
                 for (resName in requiredResourceNames!!) {
                     check(
-                        arsc.contains(resName),
+                        arsc.contains(requireNotNull(resName)),
                         "Resource name '" + resName + "' exists in resources.arsc",
                     )
                 }

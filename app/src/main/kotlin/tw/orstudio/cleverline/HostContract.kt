@@ -1,6 +1,5 @@
 package tw.orstudio.cleverline
 
-import java.lang.reflect.Constructor
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import tw.orstudio.cleverline.resolver.Bindings
@@ -14,8 +13,6 @@ class HostContract(val description: Bindings, private val loader: ClassLoader) {
     fun method(role: String): Method = methods.getValue(role)
     fun field(role: String): Field = fields.getValue(role)
     fun flag(role: String): Boolean = description.flags.getValue(role)
-    fun constructor(role: String, vararg params: Class<*>?): Constructor<*> =
-        type(role).getDeclaredConstructor(*params).apply {isAccessible=true}
 
     private fun resolveMethod(value: String): Method {
         val owner=value.substringBefore("->");val name=value.substringAfter("->").substringBefore('(')

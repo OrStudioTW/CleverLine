@@ -15,7 +15,7 @@ def main():
     dump = subprocess.run([str(args.aapt2), 'dump', 'resources', str(args.sample)],
                           capture_output=True, encoding='utf-8', check=True).stdout
     names = ('id/chat_ui_row_timestamp', 'id/unread_message_count', 'id/unread_alert_container',
-             'layout/chathistory_menu_text_with_icon_item',
+             'layout/chathistory_menu_text_with_icon_item', 'layout/fragment_chat_history_menu',
              'string/chatmenu_mainlist_button_othersettings')
     lines = []
     for name in names:

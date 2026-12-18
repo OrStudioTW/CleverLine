@@ -1,0 +1,17 @@
+1	popup
+T	chatModel	Lqv0/c3$a;
+T	function0	Llj8/a;
+T	function2	Llj8/p;
+T	unit	Lkotlin/Unit;
+M	actions	Lrv0/l;->b(Llj8/a;Llj8/l;Llj8/l;Lqv0/c3;Lz2/k;I)V
+M	button	Lyt1/t;->a(Llj8/a;Landroidx/compose/ui/e;Llj8/p;Llj8/p;Lz2/k;II)V
+M	dismiss	Llj8/a;->invoke()Ljava/lang/Object;
+M	readLocal	Lz2/k;->i(Lz2/h2;)Ljava/lang/Object;
+M	text	Lu2/se;->b(Ljava/lang/String;Landroidx/compose/ui/e;JJLz4/j0;Lz4/p;JLg5/i;Lg5/h;JIZIILlj8/l;Lv4/c1;Lz2/k;III)V
+F	chatId	Lqv0/c3$a;->a:Ljava/lang/String;
+F	chatType	Lqv0/c3$a;->b:Lqv0/o2;
+F	contextKey	Landroidx/compose/ui/platform/AndroidCompositionLocals_androidKt;->b:Lz2/z3;
+F	notificationOn	Lqv0/c3$a;->c:Z
+F	unit	Lkotlin/Unit;->INSTANCE:Lkotlin/Unit;
+B	modern	false
+B	textModern	false

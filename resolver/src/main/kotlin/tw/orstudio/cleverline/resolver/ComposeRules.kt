@@ -40,10 +40,17 @@ class ComposeRules(private val g: DexGraph) {
             method("actionList",list)
             val selection=unique("native popup selection type",g.calls(g.method(list.toString())).filter {it.name=="<init>" && it.parameterTypes.size==2 && it.parameterTypes[0]=="I"}.map {it.parameterTypes[1].toString()}.distinct().filter {g.subtype(it,"Landroid/os/Parcelable;")})
             val function1=actions.parameterTypes[1].toString()
-            val dismissers=g.find(Query(params=listOf(OBJECT),returns=OBJECT,static=false)).filter {m ->
+            val owners = g.find(Query(call = actions.toString(), params = listOf(OBJECT, OBJECT, OBJECT), returns = OBJECT))
+                .flatMap { g.calls(it) }.filter { it.name == "<init>" && function0 in it.parameterTypes }
+                .map { it.definingClass }.distinct()
+            val dismissers=owners.flatMap(g::methods).filter {m ->
                 m.name=="invoke" && g.subtype(m.definingClass,function1) && g.refs(m).filterIsInstance<TypeReference>().any {it.type==selection}
             }.mapNotNull {m ->g.fields(m.definingClass).singleOrNull {it.type==function0 && !Modifier.isStatic(it.accessFlags)}}.distinctBy {it.toString()}
             field("selectionDismiss",unique("native popup dismiss capture",dismissers))
+            runCatching { preview(model, composer, function0, function2, list) }.getOrNull()?.let {
+                methods.putAll(it.methods)
+                fields.putAll(it.fields)
+            }
         }
         val callbacks=g.refs(actions).mapNotNull {ref ->when(ref) {is MethodReference->if(ref.name=="<init>")ref.definingClass else null;is FieldReference->ref.type;else->null}}.distinct().filter {g.subtype(it,function2)}
         val textCandidates=callbacks.flatMap {g.methods(it)}.flatMap {m ->g.calls(m).map {m to it}}.filter {(_,call)->
@@ -60,6 +67,55 @@ class ComposeRules(private val g: DexGraph) {
         val key=contextKey();field("contextKey",key);method("readLocal",consume(composer,key.type))
         g.unit(this);build()
     }
+
+    private fun preview(model: String, composer: String, click: String, label: String, list: MethodReference) =
+        BindingBuilder("popup").run {
+            val holder = unique("preview menu items", g.find(Query(
+                strings = listOf("ChatPreviewMenuItems(items="), params = emptyList(), returns = STRING
+            )).filter { it.name == "toString" }).definingClass
+            val items = unique("preview item list", g.fields(holder).filter {
+                it.type == LIST && !Modifier.isStatic(it.accessFlags)
+            })
+            val consumer = unique("preview action factory consumer", g.find(Query(call = list.toString())).filter {
+                g.calls(it).any { call -> call.definingClass == holder && call.name == "<init>" && call.parameterTypes == listOf(LIST) }
+            })
+            check(model in consumer.parameterTypes)
+            val actions = unique("preview action group", g.find(Query(field = items.toString())).filter {
+                it.matches(listOf(holder, null, click, null, composer, "I"), "V", true) &&
+                    g.hasCall(it, "Ljava/lang/Iterable;", "iterator")
+            })
+            requireMask(actions, 5, 6)
+            val calls = g.calls(actions)
+            val button = unique("preview optional and regular buttons", calls.filter {
+                it.definingClass == actions.definingClass && it.returnType == "V" && it.parameterTypes.size == 4 &&
+                    it.parameterTypes.first() == click && it.parameterTypes.takeLast(2) == listOf(composer, "I")
+            }.groupBy { it.toString() }.values.filter { it.size == 2 }.map { it.first() })
+            val factory = unique("preview label lambda", calls.filter {
+                it.returnType == button.parameterTypes[1] && it.parameterTypes.size == 3 &&
+                    it.parameterTypes.first() == "I" && it.parameterTypes.last() == composer &&
+                    g.subtype(label, it.parameterTypes[1].toString())
+            }.distinctBy { it.toString() })
+            val text = unique("preview label", calls.filter { it.name == "<init>" }
+                .map { it.definingClass }.distinct().filter { g.subtype(it, label) }
+                .flatMap(g::methods).flatMap { g.calls(it) }.filter {
+                    it.definingClass == actions.definingClass && it.parameterTypes == listOf(STRING, composer, "I") &&
+                        it.returnType == "V"
+                }.distinctBy { it.toString() })
+            val route = unique("preview activity", g.find(Query(
+                strings = listOf("extra_preview_open_full_chat_id", "extra_preview_open_full_chat_is_group"),
+                params = emptyList(), returns = "V", static = false
+            )).filter { g.subtype(it.definingClass, "Landroid/app/Activity;") })
+            val getter = unique("preview chat getter", g.calls(route).filter {
+                it.definingClass == route.definingClass && it.returnType == model && it.parameterTypes.isEmpty()
+            }.distinctBy { it.toString() })
+            field("previewItems", items)
+            method("previewModel", getter)
+            method("previewActions", actions)
+            method("previewButton", button)
+            method("previewLambda", factory)
+            method("previewText", text)
+            build()
+        }
 
     private fun contextKey(): Field {
         val owner="Landroidx/compose/ui/platform/AndroidCompositionLocals_androidKt;"
@@ -100,12 +156,22 @@ class ComposeRules(private val g: DexGraph) {
         requireMask(trailing,5,6)
         val modifier=trailing.parameterTypes[1].toString();val composer=trailing.parameterTypes[4].toString()
         val renderer=trailing.definingClass
-        val iconCandidates=g.methods(renderer).filter {m ->m.matches(listOf("I",modifier,composer,STRING,LIST),"V",true) || m.matches(listOf("I",modifier,STRING,LIST,composer),"V",true)}
+        val iconCandidates=g.methods(renderer).filter {m ->
+            m.returnType=="V" && Modifier.isStatic(m.accessFlags) && runCatching {
+                ComposeIconLayout.resolve(m.parameterTypes.map {it.toString()},"I",modifier,composer,STRING,LIST)
+            }.isSuccess
+        }
         val icons=unique("native Compose icon list",iconCandidates.filter {m->g.calls(trailing).any {it.toString()==m.toString()}})
-        method("icons",icons);val modern=icons.parameterTypes[2].toString()==composer;flags["modern"]=modern
-        requireMask(icons,0,384)
-        val rowParams=if(modern)listOf(LIST,modifier,composer,"I") else listOf("I",modifier,LIST,composer)
-        val row=unique("native Compose icon row",g.methods(renderer).filter {m->m.matches(rowParams,"V",true) && g.calls(icons).any {it.toString()==m.toString()}})
+        method("icons",icons)
+        val layout=ComposeIconLayout.resolve(icons.parameterTypes.map {it.toString()},"I",modifier,composer,STRING,LIST)
+        requireMask(icons,layout.mask,384)
+        // The row convention is independent of the icon-list parameter order.
+        val row=unique("native Compose icon row",g.methods(renderer).filter {m->
+            (m.matches(listOf(LIST,modifier,composer,"I"),"V",true) ||
+                m.matches(listOf("I",modifier,LIST,composer),"V",true)) &&
+                g.calls(icons).any {it.toString()==m.toString()}
+        })
+        flags["modern"]=row.parameterTypes[0].toString()==LIST
         method("iconRow",row)
         val badge=type("badge",unique("native badge model",g.find(Query(strings=listOf("ChatListRowEndIcon(icons="))).filter {it.name=="toString"}).definingClass)
         val ctor=unique("native badge constructor",g.methods(badge).filter {it.name=="<init>" && it.matches(listOf(LIST,"Lkotlin/Pair;","Ljava/lang/Integer;",SET,"J",SET,STRING,"I"),"V",false)})
@@ -130,6 +196,7 @@ class ComposeRules(private val g: DexGraph) {
         type("spacing",spacing.definingClass);type("spacingFunction",spacing.parameterTypes[2].toString())
         val image=unique("native badge Image",g.calls(draw).filter {it.parameterTypes.size==10 && it.parameterTypes[1].toString()==STRING && it.parameterTypes[2].toString()==modifier && it.parameterTypes[5]=="F" && it.parameterTypes[7].toString()==composer && it.parameterTypes.takeLast(2)==listOf("I","I") && it.returnType=="V"}.distinctBy {it.toString()})
         method("image",image)
+        requireMask(g.method(image.toString()),9,16)
         requireMask(g.method(image.toString()),9,64)
         requireMask(g.method(image.toString()),8,48)
         val painter=unique("native drawable painter",g.calls(draw).filter {call ->call.returnType==image.parameterTypes[0].toString() && call.parameterTypes in listOf(listOf("I",composer,"I"),listOf("I","I",composer))}.distinctBy {it.toString()})

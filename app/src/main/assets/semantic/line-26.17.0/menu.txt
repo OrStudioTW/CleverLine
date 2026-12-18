@@ -1,0 +1,17 @@
+1	menu
+T	adapter	Lw50/s;
+T	callback	Lev8/l;
+T	fragment	Lcom/linecorp/chathistory/menu/ChatHistoryMenuFragment;
+T	item	La60/z;
+T	unit	Lnu8/i0;
+M	bind	Lg60/o0;->I0(Lak8/f$c;)V
+M	created	Lcom/linecorp/chathistory/menu/ChatHistoryMenuFragment;->onViewCreated(Landroid/view/View;Landroid/os/Bundle;)V
+M	notifyInserted	Landroidx/recyclerview/widget/RecyclerView$f;->notifyItemInserted(I)V
+F	chatId	Lw50/c3;->a:Ljava/lang/String;
+F	fragmentAdapter	Lcom/linecorp/chathistory/menu/ChatHistoryMenuFragment;->c:Lw50/s;
+F	fragmentData	Lcom/linecorp/chathistory/menu/ChatHistoryMenuFragment;->e:Lw50/c3;
+F	items	Lak8/f;->c:Ljava/util/ArrayList;
+F	notificationOn	Lw50/c3;->m:Z
+F	titleResource	La60/a;->c:I
+F	titleView	Lg60/o0;->u:Landroid/widget/TextView;
+F	unit	Lnu8/i0;->a:Lnu8/i0;

@@ -10,10 +10,6 @@ object ReadReceiptBlocker {
         private set
 
     @Volatile
-    var activeVersion: String? = null
-        private set
-
-    @Volatile
     var transport: Method? = null
         private set
 
@@ -21,21 +17,18 @@ object ReadReceiptBlocker {
 
     fun install(host: Context?, verifiedVersion: String?, settings: ChatPrivacySettings?) {
         if (host == null || verifiedVersion == null || settings == null) return
-        // Preserve the already verified synchronous path on pinned hosts. Unknown builds
-        // and cache misses still need the shared semantic session before protection is ready.
-        runCatching { ReadTransportResolver.known(host, verifiedVersion) }.getOrNull()?.let {
-            if (!isAvailable) attach(it, verifiedVersion, settings)
-        }
         SemanticRuntime.onReady("read", "read-transport") { contract ->
             try {
-                if (!isAvailable) attach(contract.method("transport"), verifiedVersion, settings)
+                if (!isAvailable) attach(ReadTransportResolver.checked(
+                    contract.type("client"), contract.method("transport"), contract.method("service")
+                ), settings)
             } catch (error: Throwable) {
                 ModuleEntry.log("Read transport unavailable: ${error.javaClass.simpleName}")
             }
         }
     }
 
-    private fun attach(method: Method, identity: String, settings: ChatPrivacySettings) {
+    private fun attach(method: Method, settings: ChatPrivacySettings) {
         Hooks.hookMethod(
             method,
             object : HookCallback() {
@@ -60,7 +53,6 @@ object ReadReceiptBlocker {
             },
         )
         transport = method
-        activeVersion = identity
         isAvailable = true
         ModuleEntry.log("Read transport installed")
     }

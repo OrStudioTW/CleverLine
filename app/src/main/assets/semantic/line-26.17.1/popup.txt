@@ -1,0 +1,25 @@
+1	popup
+T	chatModel	Lej1/b;
+T	function0	Lev8/a;
+T	function2	Lev8/p;
+T	unit	Lnu8/i0;
+M	actionList	Ln71/f;->b(Lej1/b;)Ljava/util/ArrayList;
+M	actions	Ln71/f;->a(Lej1/b;Lev8/l;Lj3/q;I)V
+M	button	Lpa2/r;->a(Lev8/a;Lb4/m;Lev8/p;Lev8/p;Lj3/q;II)V
+M	dismiss	Lev8/a;->invoke()Ljava/lang/Object;
+M	previewActions	Ldz1/h;->a(Ldz1/a;Ldz1/i;Lev8/a;Lcom/linecorp/line/chat/ui/impl/preview/ChatHistoryPreviewActivity$c;Lj3/q;I)V
+M	previewButton	Ldz1/h;->b(Lev8/a;Lt3/k;Lj3/q;I)V
+M	previewLambda	Lt3/l;->c(ILnu8/g;Lj3/q;)Lt3/k;
+M	previewModel	Lcom/linecorp/line/chat/ui/impl/preview/ChatHistoryPreviewActivity;->T5()Lej1/b;
+M	previewText	Ldz1/h;->c(Ljava/lang/String;Lj3/q;I)V
+M	readLocal	Lj3/q;->K(Lj3/j3;)Ljava/lang/Object;
+M	text	Ld3/dh;->c(Ljava/lang/String;Lb4/m;JLl2/x3;JLq5/i0;Lq5/o;JLx5/i;Lx5/h;JIZIILev8/l;Lm5/v3;Lj3/q;III)V
+F	chatId	Lej1/b;->a:Ljava/lang/String;
+F	chatType	Lej1/b;->b:Lej1/a;
+F	contextKey	Landroidx/compose/ui/platform/AndroidCompositionLocals_androidKt;->b:Lj3/c5;
+F	notificationOn	Lej1/b;->c:Z
+F	previewItems	Ldz1/a;->a:Ljava/util/List;
+F	selectionDismiss	Lo71/g;->a:Lev8/a;
+F	unit	Lnu8/i0;->a:Lnu8/i0;
+B	modern	true
+B	textModern	true

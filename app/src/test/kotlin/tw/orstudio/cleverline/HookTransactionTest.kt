@@ -1,24 +1,11 @@
 package tw.orstudio.cleverline
 
-import io.github.libxposed.api.XposedInterface
-import java.lang.reflect.Executable
 import org.junit.Assert.*
 import org.junit.Test
 
 class HookTransactionTest {
     private fun handle(name: String, removed: MutableList<String>) =
-        object : XposedInterface.HookHandle {
-            override fun getExecutable(): Executable = Any::class.java.getMethod("toString")
-
-            override fun getId(): String = name
-
-            override fun unhook() {
-                removed.add(name)
-            }
-
-            override fun replaceHook(hooker: XposedInterface.Hooker): XposedInterface.HookHandle =
-                this
-        }
+        HookHandle { removed.add(name) }
 
     @Test
     fun failedFeatureUnhooksInReverseRegistrationOrder() {

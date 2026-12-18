@@ -15,10 +15,9 @@ object UnsendPolicy {
                 senderMid == currentUserMid)
         )
             return null
-        if (
-            (ChatPrivacySettings.isSupportedChatId(operationChatId) &&
-                storedChatId != operationChatId)
-        )
+        val directRecipient = operationChatId == currentUserMid && storedChatId == senderMid
+        if (ChatPrivacySettings.isSupportedChatId(operationChatId) &&
+            storedChatId != operationChatId && !directRecipient)
             return null
         return storedChatId
     }

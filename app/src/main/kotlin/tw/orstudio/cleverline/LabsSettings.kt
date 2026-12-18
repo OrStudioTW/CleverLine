@@ -10,6 +10,7 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -82,16 +83,28 @@ object LabsSettings {
             throw IllegalStateException("Labs row hierarchy changed")
         }
 
-        // Keep the native title, description and check mark. LINE's links/examples
-
-        // do not apply to our row, and must never launch another Labs feature.
-
+        val seeMoreId = runCatching { resource(context, "id", "setting_see_more") }.getOrNull()
+        val nativeLink = seeMoreId?.let { row.findViewById<View>(it) } as? TextView
+        val settingsLink = nativeLink?.takeIf { it.parent === row } ?: description
         for (i in 0 until rowGroup.getChildCount()) {
             val child = rowGroup.getChildAt(i)
-            if (child !== clickTarget && child !== description) child!!.setVisibility(View.GONE)
+            if (child !== clickTarget && child !== settingsLink) child!!.setVisibility(View.GONE)
         }
+        rowGroup.setPaddingRelative(
+            rowGroup.paddingStart, dpToPx(context, 8), rowGroup.paddingEnd, dpToPx(context, 8)
+        )
         title.setText("CleverLine")
-        description.setText("啟用 CleverLine\n點擊此處開啟 CleverLine 設定")
+        settingsLink.text = "設定"
+        settingsLink.gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        settingsLink.includeFontPadding = false
+        settingsLink.setPaddingRelative(0, 0, 0, 0)
+        settingsLink.compoundDrawablePadding = dpToPx(context, 4)
+        settingsLink.setCompoundDrawablesRelativeWithIntrinsicBounds(
+            0, 0, resource(context, "drawable", "line_user_settings_ic_list_arrow_right"), 0
+        )
+        (settingsLink.layoutParams as ViewGroup.MarginLayoutParams).topMargin = 0
+        settingsLink.minimumHeight = dpToPx(context, 40)
+        settingsLink.visibility = View.VISIBLE
         val settings = CleverLineSettings(context)
         toggle.setChecked(settings.isEnabled)
         toggle.setClickable(false)
@@ -99,7 +112,7 @@ object LabsSettings {
         clickTarget.setMinimumHeight(
             (48 * context!!.getResources()!!.getDisplayMetrics()!!.density + 0.5f).toInt()
         )
-        clickTarget.setContentDescription("啟用 CleverLine")
+        clickTarget.setContentDescription("CleverLine")
         clickTarget.setAccessibilityDelegate(
             object : View.AccessibilityDelegate() {
                 public override fun onInitializeAccessibilityNodeInfo(
@@ -123,9 +136,9 @@ object LabsSettings {
             }
         })
 
-        description.setClickable(true)
-        description.setFocusable(true)
-        description.setOnClickListener({ view ->
+        settingsLink.setClickable(true)
+        settingsLink.setFocusable(true)
+        settingsLink.setOnClickListener({ view ->
             try {
                 showHomeSettingsDialog(root, row, settings)
             } catch (error: Throwable) {
@@ -417,74 +430,6 @@ object LabsSettings {
                 }
             }
             refreshFeatureRows(context, featureRows, settings)
-
-            if (PremiumMessageHooks.supports(LineIdentity.verify(context))) {
-            val experimentTitle = TextView(context)
-            experimentTitle.setText("訊息功能試驗")
-            experimentTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            experimentTitle.setTextColor(sourceTitle.getTextColors())
-            experimentTitle.setPadding(
-                sourceRow!!.getPaddingLeft(), dpToPx(context, 20),
-                sourceRow.getPaddingRight(), dpToPx(context, 8),
-            )
-            itemsContainer.addView(experimentTitle)
-
-            val messageSettings = PremiumMessageSettings(context)
-            for (feature in PremiumMessageFeature.values()) {
-                val item = LayoutInflater.from(context)!!.inflate(
-                    resource(context, "layout", "line_user_settings_lab_feature_item"),
-                    itemsContainer, false,
-                ) as? ViewGroup ?: continue
-                val title = requireType<TextView>(
-                    item, context, "setting_title", TextView::class.java,
-                )!!
-                val description = requireType<TextView>(
-                    item, context, "setting_description", TextView::class.java,
-                )!!
-                val check = requireType<CheckedTextView>(
-                    item, context, "setting_switch", CheckedTextView::class.java,
-                )!!
-                val click = requireView(item, context, "setting_title_accessibility_wrapper")!!
-                for (i in item.childCount - 1 downTo 0) {
-                    val child = item.getChildAt(i)
-                    if (child !== click && child !== description) item.removeViewAt(i)
-                }
-                title.setTextColor(sourceTitle.getTextColors())
-                description.setTextColor(sourceDescription.getTextColors())
-                title.text = feature.title
-                description.text = feature.description
-                check.isChecked = messageSettings.selected(feature)
-                if (!feature.available) check.visibility = View.GONE
-                check.isClickable = false
-                check.isFocusable = false
-                item.minimumHeight = minTouchHeight
-                item.isFocusable = true
-                item.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-                click.isFocusable = false
-                click.isClickable = false
-                click.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-                description.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                item.accessibilityDelegate = object : View.AccessibilityDelegate() {
-                    override fun onInitializeAccessibilityNodeInfo(
-                        host: View, info: AccessibilityNodeInfo,
-                    ) {
-                        super.onInitializeAccessibilityNodeInfo(host, info)
-                        info.isCheckable = feature.available
-                        info.isChecked = check.isChecked
-                    }
-                }
-                if (feature.available) item.setOnClickListener {
-                    try {
-                        val next = !check.isChecked
-                        messageSettings.select(feature, next)
-                        check.isChecked = next
-                    } catch (error: Throwable) {
-                        ModuleEntry.log("Message setting save failed: ${error.javaClass.simpleName}")
-                    }
-                }
-                itemsContainer.addView(item)
-            }
-            }
             scrollView.addView(itemsContainer)
             rootLayout.addView(scrollView)
 

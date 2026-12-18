@@ -1,0 +1,21 @@
+1	reply
+T	callback	Lkk8/j4;
+T	localMessage	Lhi8/i;
+T	manager	Ltn3/e;
+T	message	Ljm8/pd;
+T	sender	Lkk8/c4;
+M	failure	Lkk8/j4;->a(Ljava/lang/Throwable;)V
+M	provideManager	Lcn8/a;->invoke()Ljava/lang/Object;
+M	read	Ltn3/e;->d(JLjava/lang/String;Z)V
+M	send	Ljp/naver/line/android/thrift/client/impl/LegacyTalkServiceClientImpl;->R(ILjm8/pd;Ljava/util/Map;Lkk8/j4;)V
+M	sequence	Lwk8/p0;->a(Landroid/content/Context;)I
+M	success	Lkk8/j4;->b(Ljava/lang/Object;)V
+F	destination	Ljm8/pd;->b:Ljava/lang/String;
+F	localChat	Lhi8/i;->b:Ljava/lang/String;
+F	localId	Lhi8/i;->a:Ljava/lang/Long;
+F	managerProvider	Ljk8/e1;->c:Lcn8/a;
+F	messageId	Ljm8/pd;->d:Ljava/lang/String;
+F	senderManager	Lkk8/c4;->l:Ljk8/e1;
+F	senderMessage	Lkk8/c4;->j:Lhi8/i;
+F	senderOwner	Lkk8/j4;->a:Lkk8/c4;
+B	provider	true

@@ -1,6 +1,5 @@
 package tw.orstudio.cleverline
 
-import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.content.res.Resources
@@ -9,22 +8,35 @@ import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import java.util.ArrayList
-import java.util.HashMap
 import java.util.WeakHashMap
+import org.xmlpull.v1.XmlPullParser
 
 object HomeCleaner {
-    private val MAIN_ACTIVITY: String = "jp.naver.line.android.activity.main.MainActivity"
-    private val layoutTargets: WeakHashMap<View?, HomeFeature?> = WeakHashMap<View?, HomeFeature?>()
-    private val hidden: WeakHashMap<View?, HiddenState?> = WeakHashMap<View?, HiddenState?>()
-    private val roots: WeakHashMap<View?, Boolean?> = WeakHashMap<View?, Boolean?>()
-    private val idTargets: MutableMap<Int?, HomeFeature?> = HashMap<Int?, HomeFeature?>()
-    private val internalChange: ThreadLocal<Boolean?>? =
-        ThreadLocal.withInitial<Boolean?>({ false })
+    private val layoutTargets = WeakHashMap<View, HomeFeature>()
+    private val adSurfaceRoots = WeakHashMap<View, Boolean>()
+    private val regionalAdRoots = WeakHashMap<View, Boolean>()
+    private val hidden = WeakHashMap<View, HiddenState>()
+    private val smartChannelMinimumHeights = WeakHashMap<ViewGroup, Int>()
+    private val smartChannels = WeakHashMap<ViewGroup, Boolean>()
+    private val roots = WeakHashMap<View, Boolean>()
+    private val idRules = mutableMapOf<Int, IdRule>()
+    private val adClasses = mutableMapOf<Class<*>, Boolean>()
+    private var nativeAdBases = emptyList<Class<*>>()
+    private var internalChange = false
     private var settings: CleverLineSettings? = null
-    private var identityRejected: Boolean = false
+    private var identityRejected = false
+    private var mainTabId = 0
+    private var smartChannelType: Class<out ViewGroup>? = null
 
-    fun install(loader: ClassLoader?) {
+    private class IdRule(
+        val feature: HomeFeature?,
+        val startsAdSurface: Boolean = false,
+        val isRegionalAd: Boolean = false,
+    )
+
+    private val noIdRule = IdRule(null)
+
+    fun install() {
         try {
             Hooks.transaction {
                 Hooks.findAndHookMethod(
@@ -33,32 +45,7 @@ object HomeCleaner {
                     Context::class.java,
                     object : HookCallback() {
                         override fun afterHookedMethod(param: HookCall) {
-                            initialize(param.args[0] as Context?)
-                        }
-                    },
-                )
-                Hooks.findAndHookMethod(
-                    MAIN_ACTIVITY,
-                    loader,
-                    "onResume",
-                    object : HookCallback() {
-                        override fun afterHookedMethod(param: HookCall) {
-                            if (param.hasThrowable()) return
-                            val activity = param.thisObject as Activity?
-                            initialize(activity)
-                            if (settings == null) return
-                            val root = activity!!.getWindow()!!.getDecorView()
-                            if (!roots.containsKey(root)) {
-                                roots.put(root, true)
-                                root
-                                    .getViewTreeObserver()!!
-                                    .addOnPreDrawListener({
-                                        // Enforce new/rebound targets before a frame is presented,
-                                        // rather than collapse them after every completed layout.
-                                        !sweep(root)
-                                    })
-                            }
-                            root.post({ sweep(root) })
+                            initialize(param.args[0] as Context)
                         }
                     },
                 )
@@ -70,11 +57,9 @@ object HomeCleaner {
                     Boolean::class.javaPrimitiveType,
                     object : HookCallback() {
                         override fun beforeHookedMethod(param: HookCall) {
-                            val parent = param.args[1] as ViewGroup?
-                            param.setObjectExtra(
-                                "cleverlineChildCount",
-                                if (parent == null) 0 else parent.getChildCount(),
-                            )
+                            if (param.args[2] != true) return
+                            val parent = param.args[1] as? ViewGroup ?: return
+                            param.setObjectExtra("cleverlineChildCount", parent.childCount)
                         }
 
                         override fun afterHookedMethod(param: HookCall) {
@@ -85,28 +70,29 @@ object HomeCleaner {
                             )
                                 return
                             try {
-                                val inflater = param.thisObject as LayoutInflater
-                                if (
-                                    ModuleEntry.LINE_PACKAGE !=
-                                        inflater.getContext()!!.getPackageName()
-                                )
-                                    return
-                                val name =
-                                    inflater
-                                        .getContext()!!
-                                        .getResources()!!
-                                        .getResourceEntryName(param.args[0] as Int)
+                                val context = (param.thisObject as LayoutInflater).context
+                                if (context.packageName != ModuleEntry.LINE_PACKAGE) return
+                                val id = param.args[0] as Int
+                                if (context.resources.getResourcePackageName(id) != ModuleEntry.LINE_PACKAGE) return
+                                val name = context.resources.getResourceEntryName(id)
                                 val feature = HomeRules.forLayout(name)
-                                if (feature == null) return
+                                val startsAdSurface = HomeRules.isAdSurfaceLayout(name)
+                                val regionalAd = HomeRules.isRegionalAdLayout(name)
                                 val parent = param.args[1] as ViewGroup?
-                                if (param.args[2] as Boolean && parent != null) {
+                                val smartChannel = name == "ad_smartch_base_view"
+                                if (feature == null && !startsAdSurface && !regionalAd && !smartChannel) return
+                                if (param.args[2] == true && parent != null) {
                                     val start = param.getObjectExtra("cleverlineChildCount") as Int
-                                    for (i in start until parent.getChildCount()) mark(
-                                        parent.getChildAt(i),
-                                        feature,
-                                    )
-                                } else if (param.getResult() is View) {
-                                    mark(param.getResult() as View?, feature)
+                                    for (index in start until parent.childCount) {
+                                        val child = parent.getChildAt(index)
+                                        if (smartChannel) registerSmartChannel(child, parent)
+                                        else mark(child, feature, startsAdSurface, regionalAd)
+                                    }
+                                } else {
+                                    (param.getResult() as? View)?.let {
+                                        if (smartChannel) registerSmartChannel(it, parent)
+                                        else mark(it, feature, startsAdSurface, regionalAd)
+                                    }
                                 }
                             } catch (error: Throwable) {
                                 ModuleEntry.log(
@@ -122,7 +108,15 @@ object HomeCleaner {
                     object : HookCallback() {
                         override fun afterHookedMethod(param: HookCall) {
                             if (settings != null && Looper.myLooper() == Looper.getMainLooper()) {
-                                updateSafely(param.thisObject as View?)
+                                val view = param.thisObject as View
+                                updateSafely(view)
+                                if (view.context.packageName == ModuleEntry.LINE_PACKAGE &&
+                                    ((mainTabId != 0 && view.id == mainTabId) || startsAdSurface(view))) {
+                                    observeRoot(view.rootView)
+                                }
+                                if (view is ViewGroup && isSmartChannel(view)) {
+                                    updateSmartChannelHeight(view, hasAdSurfaceAncestor(view))
+                                }
                             }
                         }
                     },
@@ -135,18 +129,23 @@ object HomeCleaner {
                         override fun beforeHookedMethod(param: HookCall) {
                             if (
                                 (settings == null ||
-                                    internalChange!!.get()!! ||
+                                    internalChange ||
                                     Looper.myLooper() != Looper.getMainLooper())
                             )
                                 return
                             try {
-                                val view = param.thisObject as View?
+                                val view = param.thisObject as View
                                 val size = param.args[0] as? ViewGroup.LayoutParams ?: return
-                                if (!active(view)) return
+                                if (!active(view)) {
+                                    val state = hidden[view] ?: return
+                                    state.recordRequestedSize(size.width, size.height)
+                                    updateSafely(view)
+                                    return
+                                }
                                 val state = hiddenState(view)
                                 // Capture LINE's intended dimensions before the setter requests
                                 // layout; collapsed values must never become the restore baseline.
-                                state!!.recordRequestedSize(size.width, size.height)
+                                state.recordRequestedSize(size.width, size.height)
                                 size.width = 0
                                 size.height = 0
                             } catch (error: Throwable) {
@@ -165,15 +164,17 @@ object HomeCleaner {
                         override fun beforeHookedMethod(param: HookCall) {
                             if (
                                 (settings == null ||
-                                    internalChange!!.get()!! ||
+                                    internalChange ||
                                     Looper.myLooper() != Looper.getMainLooper())
                             )
                                 return
                             try {
-                                val view = param.thisObject as View?
+                                val view = param.thisObject as View
                                 if (active(view)) {
-                                    hiddenState(view)!!.visibility = param.args[0] as Int
+                                    hiddenState(view).visibility = param.args[0] as Int
                                     param.args[0] = View.GONE
+                                } else if (hidden.containsKey(view)) {
+                                    updateSafely(view)
                                 }
                             } catch (error: Throwable) {
                                 ModuleEntry.log(
@@ -191,128 +192,229 @@ object HomeCleaner {
         }
     }
 
-    private fun initialize(host: Context?) {
+    private fun initialize(host: Context) {
         if (settings != null || identityRejected) return
         try {
             val verifiedVersion = LineIdentity.verify(host)
-            val app = host!!.getApplicationContext()
-            settings = CleverLineSettings(if (app == null) host else app)
-            LypCleaner.install(host.getClassLoader(), verifiedVersion, settings)
+            val hostSettings = CleverLineSettings(host.applicationContext ?: host)
+            mainTabId = host.resources.getIdentifier("bnb_chat", "id", ModuleEntry.LINE_PACKAGE)
+            smartChannelType = runCatching {
+                val layout = host.resources.getIdentifier("ad_smartch_base_view", "layout", ModuleEntry.LINE_PACKAGE)
+                host.resources.getLayout(layout).use { xml ->
+                    var event = xml.eventType
+                    while (event != XmlPullParser.START_TAG && event != XmlPullParser.END_DOCUMENT) event = xml.next()
+                    check(event == XmlPullParser.START_TAG)
+                    val name = requireNotNull(if (xml.name == "view") xml.getAttributeValue(null, "class") else xml.name)
+                    if (!name.contains('.') || name.startsWith("android.") || name.startsWith("androidx.")) null
+                    else host.classLoader.loadClass(name).asSubclass(ViewGroup::class.java)
+                }
+            }.onFailure {
+                ModuleEntry.log("Smart Channel layout class unavailable: ${it.javaClass.simpleName}")
+            }.getOrNull()
+            settings = hostSettings
+            SemanticRuntime.onReady("homeAdViews", "home-ad-views") { contract ->
+                val bases = listOf(contract.type("legacy"), contract.type("modern"))
+                check(bases.all { ViewGroup::class.java.isAssignableFrom(it) })
+                Handler(Looper.getMainLooper()).post {
+                    nativeAdBases = bases
+                    adClasses.clear()
+                    refresh()
+                }
+            }
+            LypCleaner.install(verifiedVersion, hostSettings)
+            HomeFlexAdCleaner.install(host, verifiedVersion, hostSettings)
         } catch (error: Throwable) {
             identityRejected = true
             ModuleEntry.log("Home host verification failed: " + error.javaClass.getSimpleName())
         }
     }
 
-    fun mark(view: View?, feature: HomeFeature?) {
-        layoutTargets.put(view, feature)
-        updateSafely(view)
+    private fun observeRoot(root: View) {
+        if (roots.put(root, true) == null) {
+            root.viewTreeObserver.addOnPreDrawListener { !sweep(root) }
+            root.post { sweep(root) }
+        }
+    }
+
+    private fun registerSmartChannel(view: View, parent: ViewGroup?) {
+        if (view !is ViewGroup) return
+        smartChannels[view] = true
+        updateSmartChannelHeight(view, parent != null && (startsAdSurface(parent) || hasAdSurfaceAncestor(parent)))
+    }
+
+    private fun isSmartChannel(view: ViewGroup): Boolean =
+        smartChannels.containsKey(view) || smartChannelType?.isInstance(view) == true
+
+    private fun mark(view: View, feature: HomeFeature?, startsAdSurface: Boolean, regionalAd: Boolean) {
+        if (startsAdSurface) adSurfaceRoots[view] = true
+        if (regionalAd) regionalAdRoots[view] = true
+        if (feature != null) layoutTargets[view] = feature
+        if (feature != null || regionalAd) updateSafely(view)
     }
 
     fun refresh() {
         if (Looper.myLooper() != Looper.getMainLooper()) {
-            Handler(Looper.getMainLooper()).post(Runnable({ refresh() }))
+            Handler(Looper.getMainLooper()).post { refresh() }
             return
         }
         LypCleaner.refresh()
-        for (view in ArrayList<View?>(hidden.keys)) if (view != null) updateSafely(view)
-        for (view in ArrayList<View?>(layoutTargets.keys)) if (view != null) updateSafely(view)
-        for (root in ArrayList<View?>(roots.keys)) if (root != null) sweep(root)
+        HomeFlexAdCleaner.refresh()
+        hidden.keys.toList().forEach { updateSafely(it) }
+        layoutTargets.keys.toList().forEach { updateSafely(it) }
+        smartChannelMinimumHeights.keys.toList().forEach { updateSmartChannelHeight(it, hasAdSurfaceAncestor(it)) }
+        roots.keys.toList().forEach { sweep(it) }
     }
 
-    private fun feature(view: View?): HomeFeature? {
-        val layoutFeature = layoutTargets.get(view)
-        if (layoutFeature != null) return layoutFeature
-        val id = view!!.getId()
-        if (id <= 0 || ModuleEntry.LINE_PACKAGE != view.getContext()!!.getPackageName()) return null
-        if (idTargets.containsKey(id)) return idTargets.get(id)
-        try {
-            val resources = view.getResources()
-            if (ModuleEntry.LINE_PACKAGE != resources!!.getResourcePackageName(id)) return null
-            val result = HomeRules.forId(resources.getResourceEntryName(id))
-            idTargets.put(id, result)
-            return result
-        } catch (ignored: Resources.NotFoundException) {
-            return null
+    private fun idRule(view: View): IdRule {
+        val id = view.id
+        if (id <= 0 || view.context.packageName != ModuleEntry.LINE_PACKAGE) return noIdRule
+        return idRules.getOrPut(id) {
+            val resources = view.resources
+            try {
+                if (resources.getResourcePackageName(id) != ModuleEntry.LINE_PACKAGE) return@getOrPut noIdRule
+                val name = resources.getResourceEntryName(id)
+                IdRule(HomeRules.forId(name), HomeRules.isAdSurfaceId(name), HomeRules.isRegionalAdId(name))
+            } catch (_: Resources.NotFoundException) {
+                return noIdRule
+            }
         }
     }
 
-    private fun active(view: View?): Boolean {
-        val feature = feature(view)
-        return settings != null && feature != null && settings!!.isActive(feature)
+    private fun startsAdSurface(view: View): Boolean =
+        adSurfaceRoots.containsKey(view) || idRule(view).startsAdSurface
+
+    private fun hasAdSurfaceAncestor(view: View): Boolean {
+        var ancestor = view.parent as? View
+        while (ancestor != null) {
+            if (startsAdSurface(ancestor)) return true
+            ancestor = ancestor.parent as? View
+        }
+        return false
     }
 
-    private fun sweep(root: View?): Boolean {
-        var changed = updateSafely(root)
-        if (root!!.getVisibility() != View.VISIBLE) return changed
+    private fun active(view: View, withinAdSurface: Boolean? = null): Boolean {
+        val hostSettings = settings ?: return false
+        if (!hostSettings.isEnabled) return false
+        val id = idRule(view)
+        val feature = layoutTargets[view] ?: id.feature
+        if (feature != null) return hostSettings.isActive(feature)
+        if (withinAdSurface == false || !hostSettings.isActive(HomeFeature.HIDE_ADVERTISEMENTS)) return false
+        val adView = isSmartChannelAdChild(view) || id.isRegionalAd || regionalAdRoots.containsKey(view) ||
+            adClasses.getOrPut(view.javaClass) {
+                nativeAdBases.any { it.isInstance(view) } ||
+                    generateSequence<Class<*>>(view.javaClass) { it.superclass }
+                        .any { HomeRules.isGoogleNativeAdView(it.name) }
+            }
+        return adView && (withinAdSurface ?: hasAdSurfaceAncestor(view))
+    }
+
+    private fun sweep(root: View, withinAdSurface: Boolean = false): Boolean {
+        var changed = updateSafely(root, withinAdSurface)
+        val childrenWithinAdSurface = withinAdSurface || startsAdSurface(root)
+        if (root is ViewGroup && isSmartChannel(root)) {
+            changed = updateSmartChannelHeight(root, childrenWithinAdSurface) || changed
+        }
+        if (root.visibility != View.VISIBLE) return changed
         if (root is ViewGroup) {
-            for (i in 0 until root.getChildCount()) changed = changed or sweep(root.getChildAt(i))
+            for (index in 0 until root.childCount) {
+                changed = sweep(root.getChildAt(index), childrenWithinAdSurface) || changed
+            }
         }
         return changed
     }
 
-    private fun updateSafely(view: View?): Boolean {
+    private fun isSmartChannelAdChild(view: View): Boolean {
+        val parent = view.parent as? ViewGroup ?: return false
+        return isSmartChannel(parent) && isSmartChannelNonContent(view)
+    }
+
+    private fun isSmartChannelNonContent(view: View): Boolean =
+        HomeRules.isSmartChannelAdTag(view.tag) || HomeRules.isSmartChannelPlaceholderTag(view.tag) ||
+            containsAdSlot(view)
+
+    private fun containsAdSlot(view: View): Boolean {
+        if ((layoutTargets[view] ?: idRule(view).feature) == HomeFeature.HIDE_ADVERTISEMENTS) return true
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                if (containsAdSlot(view.getChildAt(index))) return true
+            }
+        }
+        return false
+    }
+
+    private fun updateSmartChannelHeight(root: ViewGroup, withinAdSurface: Boolean): Boolean {
+        if (withinAdSurface && settings?.isActive(HomeFeature.HIDE_ADVERTISEMENTS) == true &&
+            (0 until root.childCount).none { index ->
+                val child = root.getChildAt(index)
+                (hidden[child]?.visibility ?: child.visibility) != View.GONE && !isSmartChannelNonContent(child)
+            }
+        ) {
+            if (root.minimumHeight == 0) return false
+            val firstCollapse = smartChannelMinimumHeights.putIfAbsent(root, root.minimumHeight) == null
+            root.minimumHeight = 0
+            if (firstCollapse) ModuleEntry.log("Chat Smart Channel minimum collapsed before content")
+            return true
+        }
+        val original = smartChannelMinimumHeights.remove(root) ?: return false
+        if (root.minimumHeight == original) return false
+        root.minimumHeight = original
+        return true
+    }
+
+    private fun updateSafely(view: View, withinAdSurface: Boolean? = null): Boolean {
         try {
-            return update(view)
+            return update(view, withinAdSurface)
         } catch (error: Throwable) {
             ModuleEntry.log("Home view skipped: " + error.javaClass.getSimpleName())
             return false
         }
     }
 
-    private fun update(view: View?): Boolean {
-        if (settings == null || internalChange!!.get()!!) return false
-        var state = hidden.get(view)
-        if (!active(view)) {
-            if (state != null) {
-                internalChange.set(true)
-                try {
-                    val params = view!!.getLayoutParams()
-                    if (params != null && state.hasSize) {
-                        params.width = state.width
-                        params.height = state.height
-                        view.setLayoutParams(params)
-                    }
-                    view.setVisibility(state.visibility)
-                    hidden.remove(view)
-                } finally {
-                    internalChange.set(false)
+    private fun update(view: View, withinAdSurface: Boolean?): Boolean {
+        if (settings == null || internalChange) return false
+        if (!active(view, withinAdSurface)) {
+            val state = hidden[view] ?: return false
+            internalChange = true
+            try {
+                val params = view.layoutParams
+                if (params != null && state.hasSize) {
+                    params.width = state.width
+                    params.height = state.height
+                    view.layoutParams = params
                 }
+                view.visibility = state.visibility
+                hidden.remove(view)
+            } finally {
+                internalChange = false
             }
-            return state != null
+            return true
         }
-        state = hiddenState(view)
+        val state = hiddenState(view)
         var changed = false
-        internalChange.set(true)
+        internalChange = true
         try {
-            val params = view!!.getLayoutParams()
+            val params = view.layoutParams
             if (params != null) {
-                state!!.recordObservedSize(params.width, params.height)
+                state.recordObservedSize(params.width, params.height)
                 if (params.width != 0 || params.height != 0) {
                     params.width = 0
                     params.height = 0
-                    view.setLayoutParams(params)
+                    view.layoutParams = params
                     changed = true
                 }
             }
-            if (view.getVisibility() != View.GONE) {
-                view.setVisibility(View.GONE)
+            if (view.visibility != View.GONE) {
+                view.visibility = View.GONE
                 changed = true
             }
         } finally {
-            internalChange.set(false)
+            internalChange = false
         }
         return changed
     }
 
-    private fun hiddenState(view: View?): HiddenState? {
-        var state = hidden.get(view)
-        if (state == null) {
-            state = HiddenState(view!!.getVisibility())
-            hidden.put(view, state)
-        }
-        return state
-    }
+    private fun hiddenState(view: View): HiddenState =
+        hidden.getOrPut(view) { HiddenState(view.visibility) }
 
     class HiddenState(var visibility: Int) {
         var width: Int = 0

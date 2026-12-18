@@ -121,6 +121,14 @@ object RecallMarker {
         })
     }
 
+    internal fun visibleKey(timestamp: TextView, chatId: String): String? {
+        val stamp = active?.rows?.get(timestamp) ?: return null
+        if (!stamp.shown || stamp.chatId != chatId || !timestamp.isShown) return null
+        val text = timestamp.text as? Spanned ?: return null
+        if (text.getSpanStart(stamp.token) < 0) return null
+        return PrivacyKeys.hash("$chatId\n${stamp.serverId}")
+    }
+
     @Throws(Exception::class)
     private fun checkedField(owner: Class<*>?, name: String?, type: Class<*>?): Field? {
         val field = owner!!.getDeclaredField(name)

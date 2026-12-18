@@ -47,4 +47,15 @@ class HostSymbolsTest {
         assertEquals("26.18.2/1", HostBuild.matchSource("26.18.2/1", "changed"))
         assertNull(HostBuild.knownVersion("26.18.2/261820154"))
     }
+
+    @Test
+    fun pinned26192SourceDoesNotEnableLegacyStructuralAdapters() {
+        val semanticIdentity = "26.19.2/261920183"
+        val fingerprint = "e76bd87c628b811b77f032dd34a94de793c3e0bfd538bcc759e6a1dcc234512c"
+        val overriddenIdentity = "26.19.2/${Long.MAX_VALUE}"
+        assertEquals(semanticIdentity, HostBuild.matchSource(overriddenIdentity, fingerprint))
+        assertEquals(overriddenIdentity, HostBuild.matchSource(overriddenIdentity, "changed"))
+        assertEquals("26.19.3/1", HostBuild.matchSource("26.19.3/1", fingerprint))
+        assertNull(HostBuild.knownVersion(semanticIdentity))
+    }
 }

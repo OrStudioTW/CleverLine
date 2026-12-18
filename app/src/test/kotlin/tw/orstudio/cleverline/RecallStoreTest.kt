@@ -76,11 +76,11 @@ class RecallStoreTest {
                         staged.put(args!![0] as String, args!![1] as Boolean)
                         return@newProxyInstance proxy
                     }
-                    if (method!!.getName() == "apply") {
+                    if (method!!.getName() == "commit" || method.getName() == "apply") {
                         persisted.putAll(staged)
                         staged.clear()
                         writes++
-                        return@newProxyInstance null
+                        return@newProxyInstance if (method.getName() == "commit") true else null
                     }
                     throw UnsupportedOperationException(method!!.getName())
                 },

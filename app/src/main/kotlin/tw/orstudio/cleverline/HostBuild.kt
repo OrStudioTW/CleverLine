@@ -15,6 +15,8 @@ object HostBuild {
     )
     private val sourceProfiles =
         mapOf(
+            "67671887424b499b4617fb741ece3cc2454ca06b9cb62c0d633686c840226771" to "26.20.0/262000117",
+            "e76bd87c628b811b77f032dd34a94de793c3e0bfd538bcc759e6a1dcc234512c" to "26.19.2/261920183",
             "69c5e28c253e8e73786c4b054f14c64265cdb95f679b371bf43b554735d43515" to "26.18.2/261820153",
             "2d8dffdbe5c739b82f98fcc917f6e974a4dea83b584aaef12e23a4599a1a82ac" to
                 "26.17.0/261700167",
@@ -29,11 +31,14 @@ object HostBuild {
 
     fun knownVersion(identity: String?): String? = known[identity]
 
+    internal fun matchesPinnedSource(identity: String, base: File): Boolean =
+        sourceProfiles[sourceFingerprint(base)] == identity
+
     // Called only after LINE's signer has been verified. ZIP CRC/size profiles identify
     // compatibility; they are not a substitute for APK signature verification.
     fun resolve(reported: String, base: File, splits: List<String>): String {
         if (knownVersion(reported) != null) return reported
-        if (known.keys.none { reported.startsWith("${it.substringBefore('/')}/") }) return reported
+        if (sourceProfiles.values.none { reported.startsWith("${it.substringBefore('/')}/") }) return reported
         val splitFiles = splits.map(::File)
         val stamp =
             reported +

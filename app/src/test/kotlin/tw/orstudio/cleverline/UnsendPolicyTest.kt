@@ -27,6 +27,17 @@ class UnsendPolicyTest {
     }
 
     @Test
+    fun directRecipientIsAcceptedOnlyWhenTheStoredPeerIsTheSender() {
+        val stranger = "u" + "e".repeat(32)
+        assertEquals(PEER, UnsendPolicy.incomingChat(SELF, PEER, PEER, SELF))
+        assertNull(UnsendPolicy.incomingChat(SELF, PEER, SELF, SELF))
+        assertNull(UnsendPolicy.incomingChat(SELF, PEER, stranger, SELF))
+        assertNull(UnsendPolicy.incomingChat(stranger, PEER, PEER, SELF))
+        assertNull(UnsendPolicy.incomingChat(SELF, GROUP, PEER, SELF))
+        assertNull(UnsendPolicy.incomingChat(SELF, ROOM, PEER, SELF))
+    }
+
+    @Test
     fun missingOrUnsupportedStoredRecordIsNeverPreserved() {
         for (stored in arrayOf<String?>(null, "", "invalid", "s" + "c".repeat(32)!!)) {
             assertNull(UnsendPolicy.incomingChat(GROUP, stored, PEER, SELF))

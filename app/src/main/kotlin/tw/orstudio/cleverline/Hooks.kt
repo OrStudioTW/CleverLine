@@ -1,10 +1,9 @@
 package tw.orstudio.cleverline
 
-import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 
-/** Per-invocation state; never retain the API 102 Chain beyond interception. */
+/** Mutable state scoped to one intercepted invocation. */
 class HookCall(val thisObject: Any?, val args: Array<Any?>) {
     private val extras = mutableMapOf<String, Any?>()
     private var value: Any? = null
@@ -52,15 +51,18 @@ abstract class HookCallback {
     open fun afterHookedMethod(param: HookCall) {}
 }
 
-/** All hooks use modern libxposed interceptors, with local callback isolation. */
+fun interface HookHandle {
+    fun remove()
+}
+
 object Hooks {
-    lateinit var framework: XposedInterface
+    @Volatile internal lateinit var backend: YukiHookBackend
     @PublishedApi
-    internal val registrations = ThreadLocal<MutableList<XposedInterface.HookHandle>?>()
+    internal val registrations = ThreadLocal<MutableList<HookHandle>?>()
 
     internal inline fun <T> transaction(block: () -> T): T {
         val previous = registrations.get()
-        val current = mutableListOf<XposedInterface.HookHandle>()
+        val current = mutableListOf<HookHandle>()
         registrations.set(current)
         var completed = false
         try {
@@ -70,25 +72,21 @@ object Hooks {
             return result
         } finally {
             if (previous == null) registrations.remove() else registrations.set(previous)
-            if (!completed) for (handle in current.asReversed()) runCatching { handle.unhook() }
+            if (!completed) for (handle in current.asReversed()) runCatching { handle.remove() }
         }
     }
 
-    internal fun remember(handle: XposedInterface.HookHandle): XposedInterface.HookHandle {
+    internal fun remember(handle: HookHandle): HookHandle {
         registrations.get()?.add(handle)
         return handle
     }
 
-    fun log(message: String) = framework.log(android.util.Log.INFO, "CleverLine", message)
+    fun log(message: String) {
+        if (::backend.isInitialized) runCatching { backend.log(message) }
+    }
 
-    fun hookMethod(method: Method?, callback: HookCallback): XposedInterface.HookHandle =
-        remember(
-            framework.hook(requireNotNull(method)).intercept { chain ->
-                dispatch(chain.thisObject, chain.args.toTypedArray(), callback) { args ->
-                    chain.proceed(args)
-                }
-            }
-        )
+    fun hookMethod(method: Method?, callback: HookCallback): HookHandle =
+        remember(backend.register(requireNotNull(method), callback))
 
     internal fun dispatch(
         receiver: Any?,
@@ -126,7 +124,7 @@ object Hooks {
     }
 
     private fun report(error: Throwable) {
-        if (::framework.isInitialized) log("Hook callback skipped: ${error.javaClass.simpleName}")
+        log("Hook callback skipped: ${error.javaClass.simpleName}")
     }
 
     fun findClass(name: String, loader: ClassLoader?): Class<*> = Class.forName(name, false, loader)
@@ -135,7 +133,7 @@ object Hooks {
         owner: Class<*>,
         name: String,
         vararg parameters: Any?,
-    ): XposedInterface.HookHandle {
+    ): HookHandle {
         val callback = parameters.last() as HookCallback
         val types = parameters.dropLast(1).map { it as Class<*> }.toTypedArray()
         return hookMethod(owner.getDeclaredMethod(name, *types), callback)

@@ -6,6 +6,8 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
@@ -18,16 +20,20 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
+import java.util.concurrent.Executors
 
 object ChatPrivacyControls {
     private var activeDialog: Dialog? = null
+    private val writes = Executors.newSingleThreadExecutor { task -> Thread(task, "CleverLine-settings") }
+    private val main = Handler(Looper.getMainLooper())
 
-    fun install(loader: ClassLoader?) {
-        ChatPrivacyMenu.install(loader)
-    }
-
-    fun showChatPrivacyDialog(activity: Activity?, chatId: String?, nativeHeader: View?) {
+    internal fun showChatPrivacyDialog(
+        activity: Activity?, chatId: String?, nativeHeader: View?, source: RecallDiagnostics.Source,
+        nativeNotifications: () -> Boolean?,
+    ) {
         if (activity == null || activity!!.isFinishing() || activity!!.isDestroyed()) return
+        if (!ChatPrivacySettings.isSupportedChatId(chatId)) return
 
         dismissActiveDialog()
 
@@ -117,6 +123,15 @@ object ChatPrivacyControls {
             rootLayout.addView(headerView)
 
             val settings = ChatPrivacySettings(context)
+            fun report(action: String) {
+                val detail = RecallDiagnostics.context(source, chatId, settings.unsendChoice(chatId))
+                ModuleEntry.log("Recall settings $action $detail master=${settings.isEnabled} history=${settings.isRecallHistoryEnabled(chatId)} localMute=${settings.isLocalMuteEnabled(chatId)}")
+            }
+            fun persist(option: String, enabled: Boolean, write: () -> Boolean): Boolean {
+                val saved = runCatching(write).getOrDefault(false)
+                runCatching { report("option=$option requested=$enabled committed=$saved") }
+                return saved
+            }
 
             val scroll = ScrollView(context)
             val container = LinearLayout(context)
@@ -136,7 +151,7 @@ object ChatPrivacyControls {
                         if (readAvail) settings.setReadBlocked(chatId, isChecked)
                         for (dependent in readDependents) {
                             if (dependent != null)
-                                updateReadDependency(
+                                updateDependency(
                                     dependent,
                                     context,
                                     ReplyReadHooks.isAvailable && settings.isReadBlocked(chatId),
@@ -172,7 +187,7 @@ object ChatPrivacyControls {
             readDependents[0] = replyRow
             readDependents[1] = unreadRow
             for (dependent in readDependents) {
-                updateReadDependency(
+                updateDependency(
                     dependent,
                     context,
                     behaviorAvail && settings.isReadBlocked(chatId),
@@ -198,17 +213,68 @@ object ChatPrivacyControls {
             }
 
             val unsendAvail = UnsendBlocker.isAvailable
+            val history = createLabRow(
+                context, container, "回收訊息紀錄",
+                "在聊天室搜尋左側顯示入口，可搜尋對方已回收的訊息。關閉入口會保留紀錄。",
+                unsendAvail, settings.isRecallHistoryEnabled(chatId),
+                commit = { enabled ->
+                    persist("history", enabled) { settings.setRecallHistoryEnabled(chatId, enabled) }
+                },
+            )
+            fun showHistory(enabled: Boolean) {
+                history?.visibility = if (unsendAvail && enabled) View.VISIBLE else View.GONE
+            }
+            showHistory(settings.isUnsendBlocked(chatId))
             val row2 =
                 createLabRow(
                     context,
                     container,
                     "避免回收訊息",
-                    if (unsendAvail) "保留已收到、之後被對方收回的訊息。無法復原先前已收回的訊息。" else "目前 LINE 環境無法使用此功能。",
+                    if (unsendAvail) "保存已收到的回收文字；圖片須在回收當下有可讀的本機檔案。無法復原先前已收回的內容。" else "目前 LINE 環境無法使用此功能。",
                     unsendAvail,
                     unsendAvail && settings.isUnsendBlocked(chatId),
-                    { isChecked -> if (unsendAvail) settings.setUnsendBlocked(chatId, isChecked) },
+                    { showHistory(it) },
+                    commit = { enabled ->
+                        persist("protection", enabled) { settings.setUnsendBlocked(chatId, enabled) }
+                    },
                 )
             container.addView(row2)
+            container.addView(history)
+            fun notifications() = runCatching(nativeNotifications).getOrNull()
+            var notificationOn = notifications()
+            var muteRow: View? = null
+            fun refreshMute(saved: Boolean) {
+                val row = muteRow ?: return
+                val available = LocalChatMute.isAvailable
+                val description = when {
+                    !available -> "目前無法攔截本機通知。"
+                    notificationOn == false -> "LINE 已將此聊天室靜音。請先開啟聊天室提醒，才能使用本機靜音。"
+                    notificationOn == null -> "無法確認 LINE 提醒狀態，請重新開啟聊天室設定。"
+                    else -> "只在本機隱藏此聊天室的新訊息通知。混合或無法辨識的摘要仍可能顯示。"
+                } + if (saved && (!available || notificationOn != true)) "已保留本機設定，可點選關閉。" else ""
+                requireType<TextView>(row, context, "setting_description", TextView::class.java)!!.text = description
+                row.contentDescription = "本機靜音，$description"
+                updateDependency(row, context, saved || (available && notificationOn == true))
+            }
+            val savedMute = settings.isLocalMuteEnabled(chatId)
+            muteRow = createLabRow(
+                context, container, "本機靜音", "", true, savedMute,
+                { saved ->
+                    notificationOn = notifications()
+                    refreshMute(saved)
+                },
+                beforeCommit = { enabled ->
+                    notificationOn = notifications()
+                    val allowed = !enabled || (LocalChatMute.isAvailable && notificationOn == true)
+                    if (!allowed) refreshMute(false)
+                    allowed
+                },
+                commit = { enabled ->
+                    persist("localMute", enabled) { settings.setLocalMuteEnabled(chatId, enabled, notificationOn) }
+                },
+            )
+            refreshMute(savedMute)
+            container.addView(muteRow)
 
             scroll.addView(container)
             rootLayout.addView(
@@ -253,10 +319,13 @@ object ChatPrivacyControls {
                 window!!.setNavigationBarColor(Color.TRANSPARENT)
             }
 
-            dialog.setOnDismissListener({ d -> if (activeDialog === dialog) activeDialog = null })
+            dialog.setOnDismissListener({ d ->
+                if (activeDialog === dialog) activeDialog = null
+            })
 
             dialog.show()
             activeDialog = dialog
+            report("opened")
 
             if (window != null) {
                 window!!.setLayout(
@@ -282,7 +351,9 @@ object ChatPrivacyControls {
         desc: String?,
         isSupported: Boolean,
         isChecked: Boolean,
-        listener: OnToggleListener?,
+        listener: OnToggleListener? = null,
+        beforeCommit: ((Boolean) -> Boolean)? = null,
+        commit: ((Boolean) -> Boolean)? = null,
     ): View? {
         val row =
             LayoutInflater.from(context)!!.inflate(
@@ -356,8 +427,28 @@ object ChatPrivacyControls {
             row!!.setOnClickListener({ v ->
                 try {
                     val next = !toggle!!.isChecked()
-                    listener!!.onToggle(next)
-                    toggle!!.setChecked(next)
+                    if (commit == null) {
+                        listener!!.onToggle(next)
+                        toggle.isChecked = next
+                    } else {
+                        if (!row.isEnabled || beforeCommit?.invoke(next) == false) return@setOnClickListener
+                        row.isEnabled = false
+                        writes.execute {
+                            val saved = runCatching { commit(next) }.getOrDefault(false)
+                            main.post {
+                                if (!saved) {
+                                    Toast.makeText(row.context.applicationContext,
+                                        "設定未能儲存，請重新開啟設定確認。", Toast.LENGTH_SHORT).show()
+                                }
+                                if (!row.isAttachedToWindow) return@post
+                                row.isEnabled = true
+                                if (saved) {
+                                    toggle.isChecked = next
+                                    listener?.onToggle(next)
+                                }
+                            }
+                        }
+                    }
                 } catch (error: RuntimeException) {
                     ModuleEntry.log(
                         "Chat setting save failed: " + error!!.javaClass.getSimpleName()!!
@@ -373,7 +464,7 @@ object ChatPrivacyControls {
         fun onToggle(isChecked: Boolean)
     }
 
-    private fun updateReadDependency(row: View?, context: Context?, enabled: Boolean) {
+    private fun updateDependency(row: View?, context: Context?, enabled: Boolean) {
         row!!.setEnabled(enabled)
         row!!.setClickable(enabled)
         row!!.setFocusable(enabled)

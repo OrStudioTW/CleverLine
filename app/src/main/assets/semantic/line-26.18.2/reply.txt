@@ -1,0 +1,21 @@
+1	reply
+T	callback	Lis8/k4;
+T	localMessage	Lfq8/i;
+T	manager	Lxj3/e;
+T	message	Liu8/pd;
+T	sender	Lis8/d4;
+M	failure	Lis8/k4;->a(Ljava/lang/Throwable;)V
+M	provideManager	Lbv8/a;->invoke()Ljava/lang/Object;
+M	read	Lxj3/e;->d(JLjava/lang/String;Z)V
+M	send	Ljp/naver/line/android/thrift/client/impl/LegacyTalkServiceClientImpl;->Q(ILiu8/pd;Ljava/util/Map;Lis8/k4;)V
+M	sequence	Lvs8/l0;->a(Landroid/content/Context;)I
+M	success	Lis8/k4;->b(Ljava/lang/Object;)V
+F	destination	Liu8/pd;->b:Ljava/lang/String;
+F	localChat	Lfq8/i;->b:Ljava/lang/String;
+F	localId	Lfq8/i;->a:Ljava/lang/Long;
+F	managerProvider	Lhs8/h1;->c:Lbv8/a;
+F	messageId	Liu8/pd;->d:Ljava/lang/String;
+F	senderManager	Lis8/d4;->l:Lhs8/h1;
+F	senderMessage	Lis8/d4;->j:Lfq8/i;
+F	senderOwner	Lis8/k4;->a:Lis8/d4;
+B	provider	true

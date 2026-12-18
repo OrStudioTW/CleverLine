@@ -136,12 +136,34 @@ tasks.register<JavaExec>("verifyPremiumMessages") {
     maxHeapSize = "3g"
 }
 
+val sample19 = rootProject.file("work/samples/line-26.19.2/base.apk")
+val sample20 = rootProject.file("work/samples/line-26.20.0/base.apk")
+
+tasks.register<JavaExec>("verifyNativeMute") {
+    dependsOn(tasks.named("classes"))
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("scripts.VerifyNativeMute")
+    workingDir(rootProject.projectDir)
+    args(listOf(sample20, sample19, sample7, sample18, sample17, patch17).map { it.absolutePath })
+    maxHeapSize = "4g"
+}
+
+tasks.register<JavaExec>("verifyRecallTrace") {
+    dependsOn(tasks.named("classes"))
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("scripts.VerifyRecallTrace")
+    workingDir(rootProject.projectDir)
+    args(listOf(sample19, sample7, sample18, sample17, patch17).map { it.absolutePath })
+    maxHeapSize = "3g"
+}
+
 tasks.register<JavaExec>("verifySemanticResolvers") {
     dependsOn(tasks.named("classes"))
     classpath=sourceSets.main.get().runtimeClasspath
     mainClass.set("scripts.VerifySemanticResolvers")
     workingDir(rootProject.projectDir)
-    args(providers.gradleProperty("semanticSamples").getOrElse(listOf(sample18,sample17,patch17,sample7).joinToString("|") { it.absolutePath }).split("|"))
+    val samples = listOf(sample20, sample19, sample18, sample17, patch17, sample7)
+    args(providers.gradleProperty("semanticSamples").getOrElse(samples.joinToString("|") { it.absolutePath }).split("|"))
     maxHeapSize="4g"
 }
 
@@ -150,6 +172,9 @@ tasks.register<JavaExec>("verifySemanticMutation") {
     classpath=sourceSets.main.get().runtimeClasspath
     mainClass.set("scripts.VerifySemanticResolvers")
     workingDir(rootProject.projectDir)
-    args("--rename",sample18.absolutePath)
+    val samples = listOf(sample7, sample18, sample19, sample20)
+    val paths = providers.gradleProperty("semanticMutationSamples")
+        .getOrElse(samples.joinToString("|") { it.absolutePath }).split("|")
+    args(listOf("--rename") + paths)
     maxHeapSize="4g"
 }

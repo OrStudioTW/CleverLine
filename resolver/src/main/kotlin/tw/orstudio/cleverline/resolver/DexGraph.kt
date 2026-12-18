@@ -2,6 +2,7 @@ package tw.orstudio.cleverline.resolver
 
 import com.android.tools.smali.dexlib2.DexFileFactory
 import com.android.tools.smali.dexlib2.Opcodes
+import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile
 import com.android.tools.smali.dexlib2.iface.ClassDef
 import com.android.tools.smali.dexlib2.iface.Method
 import com.android.tools.smali.dexlib2.iface.Field
@@ -20,22 +21,35 @@ data class Query(val strings: List<String> = emptyList(), val params: List<Strin
  */
 class DexGraph(paths: List<File>, private val oracle: ((Query) -> List<String>)? = null,
                private val transform: ((ClassDef)->ClassDef)? = null) : Closeable {
+    companion object {
+        internal const val MAX_RETAINED_CLASSES = 64
+    }
     private data class Location(val apk: File, val entry: String)
-    private val locations = linkedMapOf<String, Location>()
+    private data class ClassPosition(val location: Location, val index: Int, val superclass: String?)
+    private val locations = linkedMapOf<String, ClassPosition>()
     private val desktop = if (oracle == null) linkedMapOf<String, ClassDef>() else null
     private var lastLocation: Location? = null
-    private var lastClasses: Map<String, ClassDef> = emptyMap()
+    // A ClassDef retains its backing DEX. Keep only one entry and a small set of
+    // recently used classes while DexKit holds the native index on Android.
+    private var lastDex: DexBackedDexFile? = null
+    private val recentClasses = object : LinkedHashMap<String, ClassDef>(MAX_RETAINED_CLASSES, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ClassDef>?) =
+            size > MAX_RETAINED_CLASSES
+    }
+    internal val retainedClassCount: Int get() = recentClasses.size
     private val queries = mutableMapOf<Query, List<String>>()
     private val methodIndex by lazy {desktop!!.values.flatMap {it.methods.toList()}.groupBy {it.parameterTypes.size}}
 
     init {
+        val parents = hashMapOf<String, String>()
         for (apk in paths) {
             val dex = DexFileFactory.loadDexContainer(apk, Opcodes.getDefault())
             for (entry in dex.dexEntryNames) {
                 val location = Location(apk, entry)
-                for (original in dex.getEntry(entry)!!.dexFile.classes) {
+                for ((index, original) in dex.getEntry(entry)!!.dexFile.classes.withIndex()) {
                     val c=transform?.invoke(original) ?: original
-                    check(locations.put(c.type, location) == null) { "Duplicate DEX class ${c.type}" }
+                    val parent = c.superclass?.let { parents.getOrPut(it) { it } }
+                    check(locations.put(c.type, ClassPosition(location,index,parent)) == null) { "Duplicate DEX class ${c.type}" }
                     desktop?.put(c.type, c)
                 }
             }
@@ -44,13 +58,20 @@ class DexGraph(paths: List<File>, private val oracle: ((Query) -> List<String>)?
 
     fun clazz(type: String): ClassDef {
         desktop?.get(type)?.let { return it }
-        val location = locations[type] ?: error("Missing DEX type $type")
+        val position = locations[type] ?: error("Missing DEX type $type")
+        val location = position.location
         if (lastLocation != location) {
+            recentClasses.clear()
+            lastDex = null
+            lastLocation = null
             val dex = DexFileFactory.loadDexContainer(location.apk, Opcodes.getDefault())
-            lastClasses = dex.getEntry(location.entry)!!.dexFile.classes.map {transform?.invoke(it) ?: it}.associateBy { it.type }
+            lastDex = dex.getEntry(location.entry)!!.dexFile as DexBackedDexFile
             lastLocation = location
         }
-        return lastClasses.getValue(type)
+        recentClasses[type]?.let { return it }
+        val found = requireNotNull(lastDex).classSection[position.index]
+        check(found.type == type) { "DEX class index changed for $type" }
+        return (transform?.invoke(found) ?: found).also { recentClasses[type] = it }
     }
 
     fun method(ref: String): Method {
@@ -81,6 +102,8 @@ class DexGraph(paths: List<File>, private val oracle: ((Query) -> List<String>)?
     fun refs(m: Method): List<Reference> = instructions(m).filterIsInstance<ReferenceInstruction>().map { it.reference }
     fun instructions(m: Method) = m.implementation?.instructions?.toList().orEmpty()
     fun methods(type: String) = clazz(type).methods.toList()
+    fun directSubclasses(type: String): List<String> =
+        locations.entries.filter { it.value.superclass == type }.map { it.key }
     fun fields(type: String) = clazz(type).fields.toList()
     fun callers(target: MethodReference, candidates: List<Method>? = null): List<Method> =
         (candidates ?: find(Query(call=target.toString()))).filter { calls(it).any { call -> call.toString() == target.toString() } }
@@ -94,25 +117,8 @@ class DexGraph(paths: List<File>, private val oracle: ((Query) -> List<String>)?
         return field(unique("label $type $label", StringRoles(this).fields(render,label,type,expected)))
     }
 
-    fun columnField(type: String, column: String, expected: String): Field {
-        val candidates=mutableSetOf<String>()
-        for(m in find(Query(strings=listOf(column)))) {
-            if(fields(m).none {it.definingClass==type && it.type==expected})continue
-            val flow=RegisterFlow(this,m)
-            for(i in flow.code.indices) {
-                val call=(flow.code[i] as? ReferenceInstruction)?.reference as? MethodReference ?: continue
-                if(call.definingClass!="Landroid/content/ContentValues;" || call.name!="put")continue
-                val args=flow.arguments(i)
-                val value=args.getOrNull(2) as? Origin.Field ?: continue
-                if((args.getOrNull(1) as? Origin.Text)?.value==column && field(value.descriptor).type==expected &&
-                    field(value.descriptor).definingClass==type)candidates.add(value.descriptor)
-            }
-        }
-        return field(unique("database $type $column",candidates.toList()))
-    }
-
     fun hasCall(m: Method, owner: String, name: String? = null) = calls(m).any { it.definingClass == owner && (name == null || it.name == name) }
-    override fun close() { lastClasses=emptyMap(); lastLocation=null; desktop?.clear(); locations.clear(); queries.clear() }
+    override fun close() { recentClasses.clear(); lastDex=null; lastLocation=null; desktop?.clear(); locations.clear(); queries.clear() }
 }
 
 fun <T> unique(role: String, items: List<T>): T = items.singleOrNull() ?: error("$role candidates=${items.size} ${items.take(4)}")

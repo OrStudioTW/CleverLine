@@ -1,0 +1,4 @@
+1	read
+T	client	Ljp/naver/line/android/thrift/client/impl/LegacyTalkServiceClientImpl;
+M	service	Ljp/naver/line/android/thrift/client/TalkServiceClient;->X0(ILjava/lang/String;Ljava/lang/String;)V
+M	transport	Ljp/naver/line/android/thrift/client/impl/LegacyTalkServiceClientImpl;->X0(ILjava/lang/String;Ljava/lang/String;)V

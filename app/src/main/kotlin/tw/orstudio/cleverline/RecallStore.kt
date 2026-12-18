@@ -15,7 +15,7 @@ class RecallStore(preferences: SharedPreferences?) {
 
     fun mark(chatId: String?, serverId: String?): Boolean {
         val key = key(chatId, serverId) ?: return false
-        if (!preferences.getBoolean(key, false)) preferences.edit().putBoolean(key, true).apply()
+        if (!preferences.getBoolean(key, false)) return preferences.edit().putBoolean(key, true).commit()
         return true
     }
 

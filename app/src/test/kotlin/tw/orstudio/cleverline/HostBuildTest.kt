@@ -15,6 +15,14 @@ class HostBuildTest {
     private val patchSource = "8e23f4f93464bb2de86c1eadad77155c06507db2e1f683b0b842f0e342e25d07"
 
     @Test
+    fun previewBuildRequiresMatchingSourceAndVersion() {
+        val source = "67671887424b499b4617fb741ece3cc2454ca06b9cb62c0d633686c840226771"
+        assertEquals("26.20.0/262000117", HostBuild.matchSource("26.20.0/1", source))
+        assertEquals("26.19.2/1", HostBuild.matchSource("26.19.2/1", source))
+        assertEquals("26.20.0/1", HostBuild.matchSource("26.20.0/1", newSource))
+    }
+
+    @Test
     fun patchBuildKeepsItsIdentityAndUsesVerified17Adapter() {
         assertEquals("26.17.0", HostBuild.knownVersion("26.17.1/261710173"))
         assertEquals("26.17.1/261710173", HostBuild.matchSource("26.17.1/${Long.MAX_VALUE}", patchSource))

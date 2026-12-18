@@ -1,0 +1,3 @@
+1	homeAdViews
+T	legacy	Lcom/linecorp/line/ladsdk/ui/common/view/lifecycle/LadAdView;
+T	modern	Lcom/linecorp/line/ladsdk/ui/v2/common/lifecycle/LyadAdView;

@@ -7,15 +7,17 @@ import java.lang.reflect.Modifier
 
 /** Business anchors and validated graph relationships only. No version/obfuscated-name table. */
 class SemanticRules(private val g: DexGraph, private val resources: Map<String,Int> = emptyMap()) {
-    fun menu()=NativeRules(g,resources).menu()
-    fun xml()=NativeRules(g,resources).xml()
+    fun labs()=NativeRules(g,resources).labs()
+    fun menu()=withMute(NativeRules(g,resources).menu())
+    fun xml()=withMute(NativeRules(g,resources).xml())
     fun marker()=NativeRules(g,resources).marker()
     fun lyp()=NativeRules(g,resources).lyp()
-    fun compose()=ComposeRules(g).compose()
-    fun popup()=ComposeRules(g).popup()
+    fun homeFlexAd()=NativeRules(g,resources).homeFlexAd()
+    fun homeAdViews()=NativeRules(g,resources).homeAdViews()
+    fun compose()=withMute(ComposeRules(g).compose())
+    fun popup()=withMute(ComposeRules(g).popup())
+    private fun withMute(base: Bindings) = runCatching { NativeMuteRules(g).extend(base) }.getOrDefault(base)
     companion object {
-        const val CLIENT="Ljp/naver/line/android/thrift/client/impl/LegacyTalkServiceClientImpl;"
-        const val SERVICE="Ljp/naver/line/android/thrift/client/TalkServiceClient;"
         const val STRING="Ljava/lang/String;"
         const val OBJECT="Ljava/lang/Object;"
         const val CONTEXT="Landroid/content/Context;"
@@ -29,7 +31,7 @@ class SemanticRules(private val g: DexGraph, private val resources: Map<String,I
         fun visit(m: Method, depth: Int) {
             if(!visited.add(m.toString()))return
             helpers.addAll(g.calls(m).filter {it.name=="<init>"}.map {it.definingClass})
-            if(depth<3)g.calls(m).filter {it.definingClass==CLIENT && it.name!="<init>"}.forEach {
+            if(depth<3)g.calls(m).filter {it.definingClass==method.definingClass && it.name!="<init>"}.forEach {
                 runCatching {g.method(it.toString())}.getOrNull()?.let {next ->visit(next,depth+1)}
             }
         }
@@ -41,13 +43,40 @@ class SemanticRules(private val g: DexGraph, private val resources: Map<String,I
     }
 
     fun read(): Bindings = BindingBuilder("read").run {
-        val target=unique("read transport",g.methods(CLIENT).filter {
-            it.matches(listOf("I",STRING,STRING),"V",false) && Modifier.isPublic(it.accessFlags) && rpc(it,"sendChatChecked")
+        val rpc = "sendChatChecked"
+        val helpers = g.find(Query(strings = listOf(rpc))).filter { method ->
+            rpc in g.strings(method) && g.calls(method).any {
+                it.definingClass.startsWith("Lorg/apache/thrift/") && it.returnType == "V" &&
+                    it.parameterTypes.size == 2 && it.parameterTypes[0] == STRING
+            }
+        }.map { it.definingClass }.distinct()
+        val callers = helpers.flatMap { helper ->
+            g.methods(helper).filter { it.name == "<init>" }.flatMap { g.callers(it) }
+        }
+        val entrypoints = linkedSetOf<Method>()
+        for (caller in callers) {
+            val owner = caller.definingClass
+            var frontier = listOf(caller)
+            repeat(4) {
+                entrypoints += frontier.filter {
+                    it.matches(listOf("I", STRING, STRING), "V", false) && Modifier.isPublic(it.accessFlags)
+                }
+                frontier = frontier.flatMap { g.callers(it) }.filter { it.definingClass == owner }.distinct()
+            }
+        }
+        val (target, service) = unique("read transport and service interface", entrypoints.flatMap { target ->
+            g.hierarchy(target.definingClass).filter { Modifier.isInterface(it.accessFlags) }.flatMap { contract ->
+                contract.methods.filter {
+                    it.name == target.name && it.parameterTypes == target.parameterTypes && it.returnType == "V"
+                }.map { target to it }
+            }
         })
-        val service=unique("read interface",g.methods(SERVICE).filter { it.name==target.name && it.parameterTypes==target.parameterTypes && it.returnType=="V" })
-        val implementation=g.clazz("Ljp/naver/line/android/thrift/client/impl/TalkServiceClientImpl;")
-        check(implementation.superclass==CLIENT && implementation.methods.none { it.name==target.name && it.parameterTypes==target.parameterTypes })
-        type("client",CLIENT); method("transport",target); method("service",service)
+        val client = target.definingClass
+        val implementation = g.clazz(unique("concrete read transport client", g.directSubclasses(client)))
+        check(!Modifier.isAbstract(implementation.accessFlags) &&
+            g.directSubclasses(implementation.type).isEmpty() &&
+            implementation.methods.none { it.name == target.name && it.parameterTypes == target.parameterTypes })
+        type("client",client); method("transport",target); method("service",service)
         build()
     }
 
@@ -91,7 +120,7 @@ class SemanticRules(private val g: DexGraph, private val resources: Map<String,I
         val sequence=unique("request sequence",calls.filter { call ->
             call.parameterTypes==listOf(CONTEXT) && call.returnType=="I" && Modifier.isStatic(g.method(call.toString()).accessFlags)
         }); method("sequence",sequence)
-        val send=unique("message send RPC",g.methods(CLIENT).filter { m ->
+        val send=unique("message send RPC",g.methods(read.types.getValue("client")).filter { m ->
             m.parameterTypes.size==4 && m.parameterTypes[0]=="I" && m.parameterTypes[2]==MAP && m.returnType=="V" && rpc(m,"sendMessage")
         }); method("send",send)
         val message=type("message",send.parameterTypes[1].toString())
@@ -124,13 +153,12 @@ class SemanticRules(private val g: DexGraph, private val resources: Map<String,I
                 if(g.field(value.descriptor).definingClass==local.type && g.field(value.descriptor).type==STRING)chatRoles.add(value.descriptor)
             }
         }
-        // Local model has no toString on these hosts. Cross-check the field classified by
-        // LINE's named Square-chat utility in its native outgoing/commit paths instead.
         for(caller in g.methods(sender).filter {it.returnType==message || it.toString()==commit.toString()}) {
             val flow=RegisterFlow(g,caller)
             for(i in flow.code.indices) {
                 val call=(flow.code[i] as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)?.reference as? MethodReference ?: continue
-                if(call.definingClass!="Lcom/linecorp/square/chat/SquareChatUtils;" || call.parameterTypes!=listOf(STRING) || call.returnType!="Z")continue
+                if (call.parameterTypes != listOf(STRING) || call.returnType != "Z" ||
+                    !isSquareChatPredicate(call)) continue
                 val value=flow.arguments(i).firstOrNull() as? Origin.Field ?: continue
                 val f=g.field(value.descriptor)
                 if(f.definingClass==local.type && f.type==STRING)chatRoles.add(value.descriptor)
@@ -177,6 +205,20 @@ class SemanticRules(private val g: DexGraph, private val resources: Map<String,I
         }
         build()
     }
+
+    private fun isSquareChatPredicate(reference: MethodReference): Boolean = runCatching {
+        val predicate = g.method(reference.toString())
+        if (!Modifier.isStatic(predicate.accessFlags)) return@runCatching false
+        g.calls(predicate).any { selector ->
+            if (selector.parameterTypes != listOf(STRING) || !selector.returnType.startsWith("L")) return@any false
+            val category = g.clazz(selector.returnType)
+            if (category.superclass != "Ljava/lang/Enum;") return@any false
+            val selected = g.fields(g.method(selector.toString()))
+            listOf("BASE", "THREAD").all { label ->
+                g.enumConstant(category.type, label) in selected
+            }
+        }
+    }.getOrDefault(false)
 
     fun recall(): Bindings = BindingBuilder("recall").run {
         val operationText=unique("Thrift operation",g.find(Query(strings=listOf("param1:","param2:","param3:"))).distinctBy {it.definingClass})

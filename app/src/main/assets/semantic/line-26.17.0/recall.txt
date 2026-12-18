@@ -1,0 +1,19 @@
+1	recall
+T	base	Lks8/a;
+T	handler	Lls8/z0;
+T	midType	Lca0/d0;
+T	opType	Llu8/de;
+T	operation	Llu8/ee;
+T	success	Lks8/a$a$c;
+T	talk	Lmm8/e0;
+M	getMid	Lca0/d0;->getMid()Ljava/lang/String;
+M	handle	Lls8/z0;->b(Lks8/t0;Llu8/ee;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+F	chatId	Llu8/ee;->g:Ljava/lang/String;
+F	database	Lmm8/e0;->c:Landroid/database/sqlite/SQLiteDatabase;
+F	handlerTalk	Lls8/z0;->c:Lmm8/e0;
+F	midProvider	Lmm8/e0;->B:Lca0/d0;
+F	opType	Llu8/ee;->c:Llu8/de;
+F	requestSequence	Llu8/ee;->d:I
+F	revision	Llu8/ee;->a:J
+F	serverId	Llu8/ee;->h:Ljava/lang/String;
+F	shouldNotify	Lks8/a$a$c;->a:Z

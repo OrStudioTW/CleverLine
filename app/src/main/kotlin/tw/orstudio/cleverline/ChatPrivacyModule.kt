@@ -6,9 +6,9 @@ import android.content.Context
 object ChatPrivacyModule {
     private var initialized: Boolean = false
 
-    fun install(loader: ClassLoader?) {
+    fun install() {
         try {
-            ChatPrivacyControls.install(loader)
+            ChatPrivacyMenu.install()
         } catch (error: Throwable) {
             ModuleEntry.log("Chat privacy controls unavailable: " + error.javaClass.getSimpleName())
         }
@@ -25,24 +25,22 @@ object ChatPrivacyModule {
                         try {
                             val context = param.args[0] as Context?
                             val version = LineIdentity.verify(context)
-                            try {
-                                PremiumMessageHooks.install(requireNotNull(context), version)
-                            } catch (error: Throwable) {
-                                ModuleEntry.log(
-                                    "Premium message prototype unavailable: " +
-                                        error.javaClass.getSimpleName()
-                                )
-                            }
                             val settings = ChatPrivacySettings(context)
                             val recalls = RecallStore(context)
+                            val archive = RecallArchive(requireNotNull(context))
+                            LocalChatMute.install(settings)
+                            RecallTrace.install(settings)
                             ReadReceiptBlocker.install(context, version, settings)
                             ReplyReadHooks.install(context, version, settings)
-                            UnsendBlocker.install(context, version, settings, recalls)
+                            UnsendBlocker.install(context, version, settings, recalls, archive)
                             RecallMarker.install(context, version, recalls, settings)
                             ComposePrivacyBadges.install(context, version, settings)
                             ChatListPrivacyBadges.install(context, version, settings)
                             ChatListPrivacyMenu.install(context, version)
                             SemanticRuntime.start(requireNotNull(context), version)
+                            (param.thisObject as? Application)?.registerActivityLifecycleCallbacks(
+                                RecallHistoryHeader(settings, archive),
+                            )
                         } catch (error: Throwable) {
                             ModuleEntry.log(
                                 "Chat privacy unavailable: " + error.javaClass.getSimpleName()

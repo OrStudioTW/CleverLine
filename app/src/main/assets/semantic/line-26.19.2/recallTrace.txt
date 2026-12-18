@@ -1,0 +1,11 @@
+1	recallTrace
+T	message	Ljm8/pd;
+T	talk	Lke8/y;
+M	contentCode	Ljm8/r7;->getValue()I
+M	modelValues	Lme8/d$a;->b()Landroid/content/ContentValues;
+M	sync	Lke8/y;->d(Ljava/lang/String;Ljm8/pd;JZZLsm8/d;)Ljava/lang/Object;
+F	content	Ljm8/pd;->j:Ljm8/r7;
+F	metadata	Ljm8/pd;->k:Ljava/util/Map;
+F	sender	Ljm8/pd;->a:Ljava/lang/String;
+F	server	Ljm8/pd;->d:Ljava/lang/String;
+F	text	Ljm8/pd;->g:Ljava/lang/String;

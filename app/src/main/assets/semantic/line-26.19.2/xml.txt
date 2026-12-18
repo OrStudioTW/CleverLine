@@ -1,0 +1,15 @@
+1	xml
+T	adapter	Ls52/a;
+T	baseHolder	Landroidx/recyclerview/widget/RecyclerView$e0;
+T	holder	La72/b;
+T	item	Lu52/j;
+T	selection	Lu52/n;
+M	common	Lu52/j;->f()Lu52/i;
+M	fullBind	Ls52/a;->onBindViewHolder(Landroidx/recyclerview/widget/RecyclerView$e0;I)V
+M	getItem	Landroidx/recyclerview/widget/x;->m(I)Ljava/lang/Object;
+M	payloadBind	Ls52/a;->onBindViewHolder(Landroidx/recyclerview/widget/RecyclerView$e0;ILjava/util/List;)V
+F	chatId	Lu52/i;->a:Ljava/lang/String;
+F	notificationOn	Lu52/i;->f:Z
+F	root	Landroidx/recyclerview/widget/RecyclerView$e0;->a:Landroid/view/View;
+F	selectedItem	Lu52/n;->a:Lu52/j;
+F	validChat	Lu52/i;->m:Z

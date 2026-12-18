@@ -1,59 +1,62 @@
 package tw.orstudio.cleverline
 
-import android.os.Bundle
 import android.view.View
-import io.github.libxposed.api.XposedModule
-import io.github.libxposed.api.XposedModuleInterface.ModuleLoadedParam
-import io.github.libxposed.api.XposedModuleInterface.PackageReadyParam
+import com.highcapable.yukihookapi.YukiHook
+import com.highcapable.yukihookapi.annotation.xposed.YukiHookLibXposedEntry
+import com.highcapable.yukihookapi.hook.log.YLog
+import com.highcapable.yukihookapi.hook.xposed.YukiHookXposedModule
 
-/** API 102 entry: only the scoped LINE main process is initialized. */
-class ModuleEntry : XposedModule() {
-    private var mainProcess = false
+@YukiHookLibXposedEntry(
+    entryClassName = "CleverLineXposedInit",
+    minApiVersion = 101,
+    targetApiVersion = 102,
+    scope = [ModuleEntry.LINE_PACKAGE],
+    staticScope = true,
+)
+class ModuleEntry : YukiHookXposedModule {
     private var installed = false
 
-    override fun onModuleLoaded(param: ModuleLoadedParam) {
-        mainProcess = !param.isSystemServer && param.processName == LINE_PACKAGE
-        if (!mainProcess) {
-            detach()
-            return
+    override fun onInit() {
+        YukiHook.configure {
+            dataChannel = false
         }
-        Hooks.framework = this
     }
 
-    override fun onPackageReady(param: PackageReadyParam) {
-        if (!mainProcess || installed || param.packageName != LINE_PACKAGE || !param.isFirstPackage)
-            return
-        installed = true
-        val loader = param.classLoader
-        HomeCleaner.install(loader)
-        ChatPrivacyModule.install(loader)
-        try {
-            Hooks.findAndHookMethod(
-                LABS_FRAGMENT,
-                loader,
-                "onViewCreated",
-                View::class.java,
-                Bundle::class.java,
+    override fun onHook() = YukiHook.encase {
+        loadApp(LINE_PACKAGE) {
+            if (processName != LINE_PACKAGE || !isFirstApplication || installed) return@loadApp
+            if (hostClassLoader == null) return@loadApp
+            try {
+                Hooks.backend = YukiHookBackend(YukiRuntimeAccess.registration())
+            } catch (error: Throwable) {
+                YLog.error("CleverLine cannot attach to the Yuki Hook runtime", error,
+                    tag = "CleverLine", env = YLog.EnvType.XPOSED)
+                return@loadApp
+            }
+            moduleApkPath = module.sourceDir.takeIf { it.isNotBlank() }
+            installed = true
+            HomeCleaner.install()
+            installLabs()
+            ChatPrivacyModule.install()
+        }
+    }
+
+    private fun installLabs() {
+        SemanticRuntime.onReady("labs", "labs-settings") { binding ->
+            Hooks.hookMethod(
+                binding.method("created"),
                 object : HookCallback() {
                     override fun afterHookedMethod(param: HookCall) {
-                        if (param.hasThrowable()) return
-                        try {
-                            LabsSettings.attach(param.args[0] as View)
-                        } catch (error: Throwable) {
-                            log("Labs skipped: ${error.javaClass.simpleName}")
-                        }
+                        if (!param.hasThrowable()) LabsSettings.attach(param.args[0] as? View)
                     }
                 },
             )
-            log("API 102 Labs hook registered; waiting for the page")
-        } catch (error: Throwable) {
-            log("Labs hook unavailable: ${error.javaClass.simpleName}")
         }
     }
 
     companion object {
+        @Volatile internal var moduleApkPath: String? = null
         const val LINE_PACKAGE = "jp.naver.line.android"
-        const val LABS_FRAGMENT = "com.linecorp.line.settings.lab.LineUserLabSettingsFragment"
 
         fun log(message: String) = Hooks.log(message)
     }

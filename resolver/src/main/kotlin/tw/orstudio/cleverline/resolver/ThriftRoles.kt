@@ -50,7 +50,10 @@ fun DexGraph.enumConstant(type: String, literal: String): Field {
     val flow=RegisterFlow(this,init);val instances=mutableSetOf<Origin?>()
     for(i in flow.code.indices) {
         val call=(flow.code[i] as? ReferenceInstruction)?.reference as? MethodReference ?: continue
-        if(call.name=="<init>" && call.definingClass==type && flow.arguments(i).getOrNull(1)==Origin.Text(literal))instances.add(flow.arguments(i).firstOrNull())
+        if (call.name != "<init>" || call.definingClass !in listOf(type, "Ljava/lang/Enum;")) continue
+        val arguments = flow.arguments(i)
+        val instance = arguments.firstOrNull() as? Origin.Instance ?: continue
+        if (instance.type == type && arguments.getOrNull(1) == Origin.Text(literal)) instances.add(instance)
     }
     val result=flow.code.indices.mapNotNull {i ->
         val ins=flow.code[i];val f=(ins as? ReferenceInstruction)?.reference as? FieldReference
